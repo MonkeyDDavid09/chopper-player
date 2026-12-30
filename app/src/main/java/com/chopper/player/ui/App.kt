@@ -33,7 +33,7 @@ import com.chopper.player.data.MediaType
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) {
-    HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), ANIME("Anime"),
+    HOME("Home"),
     FOLDERS("Folders"), SETTINGS("Settings")
 }
 
@@ -89,6 +89,7 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
     val version = controller.version // read to recompose on library changes
     val groups = remember(version, controller.items) { controller.groups() }
     val selectedGroup = groups.firstOrNull { it.key == selectedGroupKey }
+    val navLabels = remember(version) { controller.store.navLabels }
 
     Scaffold(
         bottomBar = {
@@ -102,16 +103,15 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
                                 Icon(
                                     when (t) {
                                         Tab.HOME -> Icons.Default.Home
-                                        Tab.MOVIES -> Icons.Default.Movie
-                                        Tab.SHOWS -> Icons.Default.Tv
-                                        Tab.ANIME -> Icons.Default.Animation
                                         Tab.FOLDERS -> Icons.Default.Folder
                                         Tab.SETTINGS -> Icons.Default.Settings
                                     },
                                     contentDescription = t.label,
                                 )
                             },
-                            label = { Text(t.label, fontSize = 11.sp) },
+                            label = if (navLabels) {
+                                { Text(t.label, fontSize = 11.sp) }
+                            } else null,
                         )
                     }
                 }
@@ -142,20 +142,6 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
                     onPickFolder = { folderPicker.launch(null) },
                     onEditHome = { showEditHome = true },
                 )
-                tab == Tab.MOVIES || tab == Tab.SHOWS || tab == Tab.ANIME -> LibraryGridScreen(
-                    title = tab.label,
-                    groups = groups.filter {
-                        when (tab) {
-                            Tab.MOVIES -> it.type == MediaType.MOVIE
-                            Tab.SHOWS -> it.type == MediaType.SHOW
-                            else -> it.type == MediaType.ANIME
-                        }
-                    },
-                    posterScale = controller.store.posterScale,
-                    onGroupClick = { selectedGroupKey = it.key },
-                    emptyText = "No ${tab.label.lowercase()} yet. " +
-                        "Add files to your folder and tap refresh on Home.",
-                )
                 tab == Tab.FOLDERS -> FoldersScreen(
                     controller = controller,
                     onPickFolder = { folderPicker.launch(null) },
@@ -166,6 +152,7 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
                     controller = controller,
                     onPickFolder = { folderPicker.launch(null) },
                     onLicenses = { showLicenses = true },
+                    onEditHome = { showEditHome = true },
                 )
             }
 
@@ -219,6 +206,8 @@ fun HomeScreen(
     var searchOpen by remember { mutableStateOf(false) }
     val sections = remember(controller.version) { controller.store.homeSections() }
     val posterScale = controller.store.posterScale
+    val showHero = remember(controller.version) { controller.store.showHero }
+    val showRatings = remember(controller.version) { controller.store.showRatings }
 
     fun sectionGroups(id: String): List<MediaGroup> = when (id) {
         "continue" -> groups.filter { it.continueItem != null }
@@ -323,6 +312,7 @@ fun HomeScreen(
                         PosterCard(
                             group = group, width = 108.dp * posterScale,
                             modifier = Modifier.weight(1f),
+                            showRating = showRatings,
                             onClick = { onGroupClick(group) },
                         )
                     }
@@ -333,7 +323,9 @@ fun HomeScreen(
         }
 
         // Hero: continue watching or most recent, with backdrop.
-        val hero = sectionGroups("continue").firstOrNull() ?: sectionGroups("recent").firstOrNull()
+        val hero = if (showHero) {
+            sectionGroups("continue").firstOrNull() ?: sectionGroups("recent").firstOrNull()
+        } else null
         if (hero != null) {
             item {
                 Box(
@@ -401,6 +393,7 @@ fun HomeScreen(
                         items(sectionItems, key = { it.key }) { group ->
                             PosterCard(
                                 group = group, width = 118.dp * posterScale,
+                                showRating = showRatings,
                                 onClick = { onGroupClick(group) },
                             )
                         }
@@ -418,6 +411,7 @@ fun PosterCard(
     group: MediaGroup,
     width: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
+    showRating: Boolean = true,
     onClick: () -> Unit,
 ) {
     Column(modifier = modifier.width(width).clickable { onClick() }) {
@@ -455,7 +449,7 @@ fun PosterCard(
         Text(
             listOfNotNull(
                 group.year?.toString(),
-                group.rating?.let { "★ %.1f".format(it) },
+                if (showRating) group.rating?.let { "★ %.1f".format(it) } else null,
                 if (group.isShow) "${group.episodeCount} ep" else null,
             ).joinToString(" · "),
             color = Color(0xFF8FA1BC), fontSize = 11.sp, maxLines = 1,
