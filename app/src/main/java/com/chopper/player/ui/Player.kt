@@ -10,12 +10,14 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,10 +26,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -182,9 +186,6 @@ fun PlayerScreen(
             instance.init()
             runCatching { instance.setPropertyDouble("volume", store.defaultVolume.toDouble()) }
             runCatching { instance.setPropertyDouble("audio-delay", audioDelay.toDouble()) }
-            if (store.keepScreenOn) {
-                runCatching { activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-            }
             // Seekable SAF access without copying the file.
             runCatching {
                 instance.registerStreamProtocol("local") { uri ->
@@ -253,6 +254,15 @@ fun PlayerScreen(
             runCatching { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             runCatching { instance?.destroy() }
             mpv = null
+        }
+    }
+
+    // Keep the screen awake only while playing and only if the user turned the option on.
+    LaunchedEffect(paused, inPip) {
+        if (store.keepScreenOn && !paused) {
+            runCatching { activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        } else {
+            runCatching { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
     }
 
@@ -354,7 +364,11 @@ fun PlayerScreen(
                             onTap = { controlsVisible = !controlsVisible },
                             onDoubleTap = { offset ->
                                 if (!locked) {
-                                    if (offset.x < size.width / 2) {
+                                    if (store.doubleTapPlayPause) {
+                                        val willPause = !paused
+                                        togglePause()
+                                        showIndicator(if (willPause) "Paused" else "Playing")
+                                    } else if (offset.x < size.width / 2) {
                                         seekTo(positionMs - seekStepMs); showIndicator("-${seekStepMs / 1000}s")
                                     } else {
                                         seekTo(positionMs + seekStepMs); showIndicator("+${seekStepMs / 1000}s")
@@ -447,39 +461,46 @@ fun PlayerScreen(
                     Button(onClick = onBack) { Text("Go back") }
                 }
                 !fileLoaded -> CircularProgressIndicator(color = Color.White)
-                indicator != null -> Box(
-                    modifier = Modifier.background(Color(0xAA000000), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 18.dp, vertical = 10.dp)
-                ) {
-                    Text(indicator!!, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                indicator != null -> GlassSurface(shape = RoundedCornerShape(16.dp)) {
+                    Text(
+                        indicator!!, color = Color.White, fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
+                    )
                 }
             }
         }
 
         // Locked: only unlock button
         if (locked && !inPip) {
-            IconButton(
+            GlassIconButton(
                 onClick = { locked = false; controlsVisible = true },
-                modifier = Modifier.align(Alignment.BottomStart).padding(20.dp)
-                    .background(Color(0xAA000000), RoundedCornerShape(50)),
-            ) { Icon(Icons.Default.Lock, contentDescription = "Unlock", tint = Color.White) }
+                icon = Icons.Default.Lock,
+                contentDescription = "Unlock",
+                modifier = Modifier.align(Alignment.BottomStart).padding(20.dp),
+                size = 52.dp,
+            )
         }
 
-        // Controls
+        // Glass controls overlay
         if (controlsVisible && !locked && !inPip && errorText == null) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x4D000000))) {
                 Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .background(Color(0x66000000)).padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { saveProgress(); onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
-                    }
+                    GlassIconButton(
+                        onClick = { saveProgress(); onBack() },
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            item.displayTitle, color = Color.White, fontSize = 16.sp,
+                            item.displayTitle, color = Color.White, fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         val epLabel = when {
                             item.season != null && item.episode != null ->
@@ -488,30 +509,95 @@ fun PlayerScreen(
                             item.episode != null -> "Episode ${item.episode}"
                             else -> item.fileName
                         }
-                        Text(epLabel, color = Color(0xFFCCCCCC), fontSize = 12.sp, maxLines = 1)
+                        Text(
+                            epLabel, color = Color(0xFFCCCCCC), fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    IconButton(onClick = { locked = true }) {
-                        Icon(Icons.Default.LockOpen, "Lock controls", tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    GlassSurface(shape = RoundedCornerShape(50)) {
+                        Text(
+                            formatDuration(positionMs), color = Color.White, fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
                     }
-                    IconButton(onClick = {
-                        saveProgress()
-                        runCatching {
-                            activity?.enterPictureInPictureMode(
-                                PictureInPictureParams.Builder()
-                                    .setAspectRatio(Rational(16, 9)).build()
-                            )
-                        }
-                    }) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = Color.White) }
+                    Spacer(Modifier.width(8.dp))
+                    GlassIconButton(
+                        onClick = { locked = true },
+                        icon = Icons.Default.LockOpen,
+                        contentDescription = "Lock controls",
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    GlassIconButton(
+                        onClick = {
+                            saveProgress()
+                            runCatching {
+                                activity?.enterPictureInPictureMode(
+                                    PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational(16, 9)).build()
+                                )
+                            }
+                        },
+                        icon = Icons.Default.PictureInPictureAlt,
+                        contentDescription = "Picture in picture",
+                    )
                 }
 
-                Spacer(Modifier.weight(1f))
+                // Centre transport controls
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    GlassIconButton(
+                        onClick = { seekTo(positionMs - seekStepMs) },
+                        icon = when (seekStepMs) {
+                            5_000L -> Icons.Default.Replay5
+                            15_000L, 30_000L -> Icons.Default.Replay30
+                            else -> Icons.Default.Replay10
+                        },
+                        contentDescription = "Back ${seekStepMs / 1000} seconds",
+                        size = 52.dp, iconSize = 26.dp,
+                    )
+                    Box(
+                        modifier = Modifier.size(78.dp).clip(CircleShape)
+                            .background(Color(0x40FFFFFF))
+                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+                            .clickable { togglePause() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                            contentDescription = if (paused) "Play" else "Pause",
+                            tint = Color.White, modifier = Modifier.size(42.dp),
+                        )
+                    }
+                    GlassIconButton(
+                        onClick = { seekTo(positionMs + seekStepMs) },
+                        icon = when (seekStepMs) {
+                            5_000L -> Icons.Default.Forward5
+                            15_000L, 30_000L -> Icons.Default.Forward30
+                            else -> Icons.Default.Forward10
+                        },
+                        contentDescription = "Forward ${seekStepMs / 1000} seconds",
+                        size = 52.dp, iconSize = 26.dp,
+                    )
+                }
 
+                // Bottom glass sheet: timeline + tools
                 Column(
-                    modifier = Modifier.fillMaxWidth().background(Color(0x66000000))
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0x99101318))
+                        .border(1.dp, GlassBorder, RoundedCornerShape(24.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatDuration(seekPreviewMs ?: positionMs), color = Color.White, fontSize = 13.sp)
+                        Text(
+                            formatDuration(seekPreviewMs ?: positionMs),
+                            color = Color.White, fontSize = 12.sp,
+                        )
                         Slider(
                             value = (seekPreviewMs ?: positionMs).toFloat(),
                             onValueChange = { seekPreviewMs = it.toLong() },
@@ -519,54 +605,33 @@ fun PlayerScreen(
                                 seekPreviewMs?.let { seekTo(it) }; seekPreviewMs = null
                             },
                             valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.primary,
                                 activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = Color(0x55FFFFFF),
                             ),
                         )
-                        Text(formatDuration(durationMs), color = Color.White, fontSize = 13.sp)
+                        Text(
+                            "-" + formatDuration(
+                                (durationMs - (seekPreviewMs ?: positionMs)).coerceAtLeast(0)
+                            ),
+                            color = Color.White, fontSize = 12.sp,
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { seekTo(positionMs - seekStepMs) }) {
-                            Icon(
-                                when (seekStepMs) {
-                                    5_000L -> Icons.Default.Replay5
-                                    15_000L, 30_000L -> Icons.Default.Replay30
-                                    else -> Icons.Default.Replay10
-                                },
-                                "Back ${seekStepMs / 1000} seconds", tint = Color.White,
-                            )
-                        }
-                        IconButton(onClick = { togglePause() }, modifier = Modifier.size(56.dp)) {
-                            Icon(
-                                if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                if (paused) "Play" else "Pause",
-                                tint = Color.White, modifier = Modifier.size(40.dp),
-                            )
-                        }
-                        IconButton(onClick = { seekTo(positionMs + seekStepMs) }) {
-                            Icon(
-                                when (seekStepMs) {
-                                    5_000L -> Icons.Default.Forward5
-                                    15_000L, 30_000L -> Icons.Default.Forward30
-                                    else -> Icons.Default.Forward10
-                                },
-                                "Forward ${seekStepMs / 1000} seconds", tint = Color.White,
-                            )
-                        }
-                        TextButton(onClick = { showSpeed = true }) {
-                            Text("${speed}×", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
                         IconButton(onClick = { loadTracks(); trackDialog = "audio" }) {
                             Icon(Icons.Default.MusicNote, "Audio tracks", tint = Color.White)
                         }
                         IconButton(onClick = { showSubMenu = true }) {
                             Icon(Icons.Default.Subtitles, "Subtitles", tint = Color.White)
+                        }
+                        TextButton(onClick = { showSpeed = true }) {
+                            Text("${speed}×", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         IconButton(onClick = {
                             aspectIndex = (aspectIndex + 1) % aspects.size
@@ -587,7 +652,8 @@ fun PlayerScreen(
     if (showSpeed) {
         AlertDialog(
             onDismissRequest = { showSpeed = false },
-            title = { Text("Playback speed") },
+            containerColor = Color(0xFF141A24),
+            title = { Text("Playback speed", color = Color.White) },
             text = {
                 Column {
                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
@@ -600,7 +666,7 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = speed == s, onClick = null)
-                            Text("  ${s}×")
+                            Text("  ${s}×", color = Color.White)
                         }
                     }
                 }
@@ -613,12 +679,13 @@ fun PlayerScreen(
         val list = tracks.filter { it.type == if (kind == "audio") "audio" else "sub" }
         AlertDialog(
             onDismissRequest = { trackDialog = null },
-            title = { Text(if (kind == "audio") "Audio track" else "Subtitle track") },
+            containerColor = Color(0xFF141A24),
+            title = { Text(if (kind == "audio") "Audio track" else "Subtitle track", color = Color.White) },
             text = {
                 Column {
                     if (kind == "audio") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Delay ${"%.1f".format(audioDelay)}s", modifier = Modifier.weight(1f))
+                            Text("Delay ${"%.1f".format(audioDelay)}s", modifier = Modifier.weight(1f), color = Color.White)
                             OutlinedButton(onClick = {
                                 audioDelay = "%.1f".format(audioDelay - 0.1f).toFloatOrNull() ?: 0f
                                 mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
@@ -636,10 +703,13 @@ fun PlayerScreen(
                             modifier = Modifier.fillMaxWidth().clickable {
                                 mpv?.setPropertyString("sid", "no"); trackDialog = null
                             }.padding(vertical = 10.dp)
-                        ) { Text("Off") }
+                        ) { Text("Off", color = Color.White) }
                     }
                     if (list.isEmpty()) {
-                        Text("No ${if (kind == "audio") "audio" else "subtitle"} tracks in this file.")
+                        Text(
+                            "No ${if (kind == "audio") "audio" else "subtitle"} tracks in this file.",
+                            color = Color.White,
+                        )
                     }
                     list.forEach { track ->
                         Row(
@@ -651,7 +721,7 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = track.selected, onClick = null)
-                            Text("  ${track.label}")
+                            Text("  ${track.label}", color = Color.White)
                         }
                     }
                 }
@@ -663,18 +733,19 @@ fun PlayerScreen(
     if (showSubMenu) {
         AlertDialog(
             onDismissRequest = { showSubMenu = false },
-            title = { Text("Subtitles") },
+            containerColor = Color(0xFF141A24),
+            title = { Text("Subtitles", color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show subtitles", modifier = Modifier.weight(1f))
+                        Text("Show subtitles", modifier = Modifier.weight(1f), color = Color.White)
                         Switch(checked = subsVisible, onCheckedChange = {
                             subsVisible = it
                             mpv?.setPropertyString("sub-visibility", if (it) "yes" else "no")
                         })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Delay ${"%.1f".format(subDelay)}s", modifier = Modifier.weight(1f))
+                        Text("Delay ${"%.1f".format(subDelay)}s", modifier = Modifier.weight(1f), color = Color.White)
                         OutlinedButton(onClick = {
                             subDelay -= 0.1f; mpv?.setPropertyDouble("sub-delay", subDelay.toDouble())
                         }) { Text("-0.1") }
@@ -684,7 +755,7 @@ fun PlayerScreen(
                         }) { Text("+0.1") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Size ${"%.1f".format(subScale)}×", modifier = Modifier.weight(1f))
+                        Text("Size ${"%.1f".format(subScale)}×", modifier = Modifier.weight(1f), color = Color.White)
                         OutlinedButton(onClick = {
                             subScale = (subScale - 0.1f).coerceAtLeast(0.4f)
                             mpv?.setPropertyDouble("sub-scale", subScale.toDouble())
@@ -727,22 +798,22 @@ fun PlayerScreen(
 
     if (showSubtitleDownload) {
         Dialog(onDismissRequest = { showSubtitleDownload = false }) {
-            Surface(shape = RoundedCornerShape(16.dp)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF141A24)) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Online subtitles", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Online subtitles", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Language: ${store.subtitleLanguage.uppercase()} (change in Settings)",
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp, color = Color(0xFF8FA1BC),
                     )
                     Spacer(Modifier.height(12.dp))
                     when {
                         subtitleSearching -> Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                            Text("  Searching…")
+                            Text("  Searching…", color = Color.White)
                         }
                         subtitleStatus != null && subtitleResults.isEmpty() ->
-                            Text(subtitleStatus!!, fontSize = 14.sp)
+                            Text(subtitleStatus!!, fontSize = 14.sp, color = Color.White)
                         else -> LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
                             items(subtitleResults) { result ->
                                 Column(
@@ -771,20 +842,20 @@ fun PlayerScreen(
                                         }
                                     }.padding(vertical = 10.dp)
                                 ) {
-                                    Text(result.label, fontSize = 14.sp, maxLines = 2)
+                                    Text(result.label, fontSize = 14.sp, maxLines = 2, color = Color.White)
                                     Text(
                                         "${result.provider} · ${result.language} · ${result.downloads} downloads",
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = Color(0xFF8FA1BC),
                                     )
                                 }
-                                HorizontalDivider()
+                                HorizontalDivider(color = Color(0x1FFFFFFF))
                             }
                         }
                     }
                     subtitleStatus?.let {
                         if (subtitleResults.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp)); Text(it, fontSize = 13.sp)
+                            Spacer(Modifier.height(8.dp)); Text(it, fontSize = 13.sp, color = Color.White)
                         }
                     }
                     Spacer(Modifier.height(12.dp))
