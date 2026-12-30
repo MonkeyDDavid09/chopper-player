@@ -427,12 +427,16 @@ fun FoldersScreen(
                 "Folders", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
-            Surface(
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            val folders = remember(controller.version) { controller.store.folders() }
+            folders.forEach { folder ->
+                Surface(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Icon(
                             Icons.Default.Folder, contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -440,25 +444,53 @@ fun FoldersScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                controller.store.folderLabel ?: "No folder picked yet",
+                                folder.label,
                                 color = Color.White, fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "${controller.items.size} videos · recognised by filename only",
+                                "recognised by filename only",
                                 color = Color(0xFF8FA1BC), fontSize = 12.sp,
                             )
                         }
+                        IconButton(onClick = { controller.removeFolder(scope, folder.uri) }) {
+                            Icon(Icons.Default.Delete, "Remove folder", tint = Color(0xFF9FB0C9))
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            if (folders.isEmpty()) {
+                Surface(
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                ) {
+                    Text(
+                        "No folder picked yet",
+                        color = Color(0xFF9FB0C9),
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        "${folders.size} folder${if (folders.size == 1) "" else "s"} · " +
+                            "${controller.items.size} videos",
+                        color = Color(0xFF8FA1BC), fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onPickFolder) { Text("Pick folder") }
+                        Button(onClick = onPickFolder) { Text("Add folder") }
                         OutlinedButton(
                             onClick = { controller.refresh(scope) },
-                            enabled = controller.store.folderUri != null && !controller.busy,
+                            enabled = folders.isNotEmpty() && !controller.busy,
                         ) { Text("Rescan") }
                         OutlinedButton(
                             onClick = { controller.refresh(scope, forceRescrape = true) },
-                            enabled = controller.store.folderUri != null && !controller.busy,
+                            enabled = folders.isNotEmpty() && !controller.busy,
                         ) { Text("Re-scrape all") }
                     }
                 }
