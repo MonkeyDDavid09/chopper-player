@@ -97,11 +97,14 @@ fun EditHomeScreen(controller: LibraryController, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
-                }
+                GlassIconButton(
+                    onClick = onBack,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    "Edit home screen", color = Color.White, fontSize = 20.sp,
+                    "Edit home screen", color = Color.White, fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -112,9 +115,9 @@ fun EditHomeScreen(controller: LibraryController, onBack: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(12.dp))
-            Surface(
+            GlassSurface(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     ToggleRow(
@@ -140,15 +143,15 @@ fun EditHomeScreen(controller: LibraryController, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         itemsIndexed(sections, key = { _, s -> s.id }) { index, section ->
-            Surface(
+            GlassSurface(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.DragHandle, contentDescription = null, tint = Color(0xFF5F718C))
+                    Icon(Icons.Default.DragHandle, contentDescription = null, tint = Color(0xFF7A8AA3))
                     Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = section.title,
@@ -305,6 +308,7 @@ fun SettingsScreen(
     var seekStep by remember { mutableIntStateOf(controller.store.seekStepSec) }
     var autoplayNext by remember { mutableStateOf(controller.store.autoplayNext) }
     var keepScreenOn by remember { mutableStateOf(controller.store.keepScreenOn) }
+    var doubleTapPlayPause by remember { mutableStateOf(controller.store.doubleTapPlayPause) }
     var showHero by remember { mutableStateOf(controller.store.showHero) }
     var showRatings by remember { mutableStateOf(controller.store.showRatings) }
     var navLabels by remember { mutableStateOf(controller.store.navLabels) }
@@ -313,7 +317,7 @@ fun SettingsScreen(
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
             Text(
-                "Settings", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                "Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
         }
@@ -521,7 +525,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 OptionRow(
-                    title = "Seek step (double-tap and buttons)",
+                    title = "Seek step (buttons and swipe seek)",
                     options = listOf("5" to "5s", "10" to "10s", "15" to "15s", "30" to "30s"),
                     selected = seekStep.toString(),
                 ) { value ->
@@ -529,6 +533,14 @@ fun SettingsScreen(
                     controller.store.seekStepSec = seekStep
                 }
                 Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Double tap to play/pause",
+                    subtitle = "Turn off to use double tap for fast forward / rewind instead",
+                    checked = doubleTapPlayPause,
+                ) { checked ->
+                    doubleTapPlayPause = checked
+                    controller.store.doubleTapPlayPause = checked
+                }
                 ToggleRow(
                     title = "Autoplay next episode",
                     subtitle = "Start the next episode when one finishes",
@@ -539,6 +551,7 @@ fun SettingsScreen(
                 }
                 ToggleRow(
                     title = "Keep screen on while playing",
+                    subtitle = "Off by default so the screen sleeps like normal",
                     checked = keepScreenOn,
                 ) { checked ->
                     keepScreenOn = checked
@@ -626,7 +639,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.1-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.2-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
@@ -638,9 +651,9 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
+    GlassSurface(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp), color = Color(0xFF141B28),
+        shape = RoundedCornerShape(18.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -658,10 +671,13 @@ fun LicensesScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
-                }
-                Text("Licenses & credits", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                GlassIconButton(
+                    onClick = onBack,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Licenses & credits", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             }
         }
         item {
