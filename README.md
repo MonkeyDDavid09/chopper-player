@@ -1,9 +1,9 @@
 # Chopper Player
 
 A native Android local video player with a poster-wall library — VidHub-style
-browsing, VLC/mpv-level playback, built for files that all live in **one folder**.
+browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.1.0-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.0-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -12,8 +12,8 @@ browsing, VLC/mpv-level playback, built for files that all live in **one folder*
 - **Local files only.** No cloud, NAS, SMB, Emby/Jellyfin/Plex, no accounts.
   Internet is used only for metadata scraping, subtitle download and the
   optional AI filename matching.
-- **Filename-only recognition.** Point it at one folder (subfolders are scanned
-  too); the folder name is never used for matching. The parser handles
+- **Filename-only recognition.** Point it at one folder or more (subfolders are
+  scanned too); the folder name is never used for matching. The parser handles
   `S01E02`, `1x02`, `EP1100` (absolute anime numbering), multi-episode files,
   years, and quality/language tags (`2160p`, `WEB-DL`, `x265`, `Hindi`,
   `Dual Audio`, …).
@@ -28,16 +28,23 @@ browsing, VLC/mpv-level playback, built for files that all live in **one folder*
   future files, and never overwrites locked/manual matches.
 - **Categories + editable home screen:** Movies / Shows / Anime / Continue
   Watching / Recently Added / Needs Fixing. Reorder, rename, show/hide home
-  sections and change poster size; accent colour themes.
+  sections and change poster size; accent colour themes. Toggle the featured
+  banner, poster ratings and bottom bar labels.
+- **Several folders:** add more than one videos folder; remove any folder at
+  any time.
+- **Detailed settings:** Audio (preferred language, default volume, delay),
+  Video (hardware decoding, default aspect ratio, deband), Subtitles (size,
+  delay, visibility), Appearance (accent, poster size, nav labels), Player
+  (default speed, seek step, autoplay next, keep screen on).
 - **mpv player engine** (mpv 0.42 / FFmpeg 9.1 via
   [libmpv-android](https://github.com/midasvo/libmpv-android)): MKV, MP4, AVI,
   MOV, WebM, TS, WMV, ISO and more; HEVC 10-bit, HDR tone-mapping, DTS/TrueHD
   downmix, styled ASS subtitles with embedded fonts, chapters, multiple
   audio/subtitle tracks.
 - **Player features:** swipe seek, swipe volume/brightness, double-tap seek,
-  long-press 2×, speed control, audio/subtitle track picker, subtitle delay
-  and size adjustment, aspect ratio, screen lock, resume/continue watching,
-  next-episode autoplay, picture-in-picture.
+  long-press 2×, speed control, audio/subtitle track picker, audio delay,
+  subtitle delay and size adjustment, aspect ratio, screen lock,
+  resume/continue watching, next-episode autoplay, picture-in-picture.
 - **Online subtitles:** TV episodes via Gestdown (no key needed);
   OpenSubtitles download with your own API key entered in Settings.
   External `.srt`/`.ass` next to a video are loaded automatically.
