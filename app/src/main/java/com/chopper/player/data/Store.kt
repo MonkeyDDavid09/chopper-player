@@ -58,18 +58,122 @@ class SecretStore(context: Context) {
 
 data class HomeSection(val id: String, val title: String, var visible: Boolean = true)
 
+data class LibraryFolder(val uri: String, val label: String = "Videos folder")
+
 class Store(context: Context) {
     private val appContext = context.applicationContext
     val prefs: SharedPreferences = appContext.getSharedPreferences("chopper", Context.MODE_PRIVATE)
     val secrets = SecretStore(appContext)
     private val libraryFile = File(appContext.filesDir, "library.json")
+    private fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
+    private fun putBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply() }
 
-    var folderUri: String?
-        get() = prefs.getString("folder_uri", null)
-        set(v) = prefs.edit().putString("folder_uri", v).apply()
-    var folderLabel: String?
-        get() = prefs.getString("folder_label", null)
-        set(v) = prefs.edit().putString("folder_label", v).apply()
+    /** All picked video folders (supports several folders; old single-folder data is migrated). */
+    fun folders(): List<LibraryFolder> {
+        val raw = prefs.getString("folders", null)
+        if (raw != null) {
+            val parsed = runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).map {
+                    val o = arr.getJSONObject(it)
+                    LibraryFolder(o.getString("uri"), o.optString("label", "Videos folder"))
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        val legacy = prefs.getString("folder_uri", null) ?: return emptyList()
+        val list = listOf(
+            LibraryFolder(legacy, prefs.getString("folder_label", null) ?: "Videos folder")
+        )
+        saveFolders(list)
+        return list
+    }
+
+    fun saveFolders(list: List<LibraryFolder>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("uri", it.uri).put("label", it.label))
+        }
+        // Keep the old single-folder keys in sync with the first folder.
+        prefs.edit()
+            .putString("folders", arr.toString())
+            .putString("folder_uri", list.firstOrNull()?.uri)
+            .putString("folder_label", list.firstOrNull()?.label)
+            .apply()
+    }
+
+    fun addFolder(uri: String, label: String) {
+        saveFolders(folders().filter { it.uri != uri } + LibraryFolder(uri, label))
+    }
+
+    fun removeFolder(uri: String) {
+        saveFolders(folders().filter { it.uri != uri })
+    }
+
+    val folderUri: String?
+        get() = folders().firstOrNull()?.uri
+    val folderLabel: String?
+        get() = folders().firstOrNull()?.label
+
+    // Audio settings
+    var audioLanguage: String
+        get() = prefs.getString("audio_lang", "auto") ?: "auto"
+        set(v) = prefs.edit().putString("audio_lang", v).apply()
+    var audioDelay: Float
+        get() = prefs.getFloat("audio_delay", 0f)
+        set(v) = prefs.edit().putFloat("audio_delay", v).apply()
+    var defaultVolume: Int
+        get() = prefs.getInt("player_volume", 100)
+        set(v) = prefs.edit().putInt("player_volume", v).apply()
+
+    // Video settings
+    var hwdec: Boolean
+        get() = bool("hwdec", true)
+        set(v) = putBool("hwdec", v)
+    var defaultAspect: Int
+        get() = prefs.getInt("default_aspect", 0)
+        set(v) = prefs.edit().putInt("default_aspect", v).apply()
+    var deband: Boolean
+        get() = bool("deband", false)
+        set(v) = putBool("deband", v)
+
+    // Subtitle settings
+    var subScale: Float
+        get() = prefs.getFloat("sub_scale", 1f)
+        set(v) = prefs.edit().putFloat("sub_scale", v).apply()
+    var subDelay: Float
+        get() = prefs.getFloat("sub_delay", 0f)
+        set(v) = prefs.edit().putFloat("sub_delay", v).apply()
+    var subVisible: Boolean
+        get() = bool("sub_visible", true)
+        set(v) = putBool("sub_visible", v)
+
+    // Player settings
+    var defaultSpeed: Float
+        get() = prefs.getFloat("default_speed", 1f)
+        set(v) = prefs.edit().putFloat("default_speed", v).apply()
+    var seekStepSec: Int
+        get() = prefs.getInt("seek_step", 10)
+        set(v) = prefs.edit().putInt("seek_step", v).apply()
+    var autoplayNext: Boolean
+        get() = bool("autoplay_next", true)
+        set(v) = putBool("autoplay_next", v)
+    var keepScreenOn: Boolean
+        get() = bool("keep_screen_on", true)
+        set(v) = putBool("keep_screen_on", v)
+
+    // Home / customisation settings
+    var showHero: Boolean
+        get() = bool("show_hero", true)
+        set(v) = putBool("show_hero", v)
+    var showRatings: Boolean
+        get() = bool("show_ratings", true)
+        set(v) = putBool("show_ratings", v)
+
+    // Appearance settings
+    var navLabels: Boolean
+        get() = bool("nav_labels", true)
+        set(v) = putBool("nav_labels", v)
 
     var accentName: String
         get() = prefs.getString("accent", "Orange") ?: "Orange"
