@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,184 +38,274 @@ fun DetailScreen(
 ) {
     val first = group.first
     var fixItem by remember { mutableStateOf<MediaItem?>(null) }
+    var showAllEpisodes by remember(group.key) { mutableStateOf(false) }
+    val seasons = remember(group.key, controller.version) {
+        group.sortedEpisodes.mapNotNull { it.season }.distinct().sorted()
+    }
+    var selectedSeason by remember(group.key) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
+    val activeSeason = if (seasons.contains(selectedSeason)) selectedSeason else seasons.firstOrNull() ?: 1
     val resume = group.continueItem
     val playTarget = resume ?: group.sortedEpisodes.firstOrNull { !it.watched }
         ?: group.sortedEpisodes.first()
+    val seasonEpisodes = remember(group.key, controller.version, activeSeason) {
+        if (seasons.isEmpty()) group.sortedEpisodes
+        else group.sortedEpisodes.filter { it.season == activeSeason }
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+            Box(modifier = Modifier.fillMaxWidth().height(400.dp)) {
                 PosterImage(
                     url = group.backdropUrl ?: group.posterUrl, title = group.title,
-                    modifier = Modifier.fillMaxSize(), maxWidth = 1000,
+                    modifier = Modifier.fillMaxSize(), maxWidth = 1200,
                 )
                 Box(
                     modifier = Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(listOf(Color(0x55000000), Color(0xFF0B0E14)), startY = 200f)
+                        Brush.verticalGradient(
+                            listOf(Color(0x22000000), Color(0x66000000), Color(0xF20B0E14)),
+                            startY = 0f, endY = 1000f,
+                        )
                     )
                 )
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                        .background(Color(0x88000000), RoundedCornerShape(50)),
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            }
-            Row(modifier = Modifier.padding(horizontal = 16.dp)) {
-                Box(
-                    modifier = Modifier.width(110.dp).aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PosterImage(url = group.posterUrl, title = group.title, modifier = Modifier.fillMaxSize())
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(group.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        listOfNotNull(
-                            group.year?.toString(),
-                            first.type.name.lowercase().replaceFirstChar { it.uppercase() },
-                            first.rating?.let { "★ %.1f".format(it) },
-                            first.runtimeMin?.let { "$it min" },
-                            if (group.isShow) "${group.episodeCount} episodes" else null,
-                            first.matchSource?.let { "via $it" },
-                        ).joinToString(" · "),
-                        color = Color(0xFF9FB0C9), fontSize = 13.sp,
+                    GlassIconButton(
+                        onClick = onBack,
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
                     )
-                    if (first.genres.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(first.genres.joinToString(" · "), color = Color(0xFFD6DEEA), fontSize = 13.sp)
-                    }
-                    if (!first.isMatched) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Not matched yet — poster/details may be missing. Use Fix match.",
-                            color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Button(onClick = { onPlay(playTarget) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Text(
-                        when {
-                            resume != null && resume.season != null ->
-                                "  Resume S${resume.season} E${resume.episode}"
-                            resume != null -> "  Resume"
-                            group.isShow -> "  Play"
-                            else -> "  Play"
-                        }
+                    Spacer(Modifier.weight(1f))
+                    GlassIconButton(
+                        onClick = { fixItem = playTarget },
+                        icon = Icons.Default.Build,
+                        contentDescription = "Fix match",
                     )
-                }
-                OutlinedButton(onClick = { fixItem = playTarget }) {
-                    Icon(Icons.Default.Build, contentDescription = null)
-                    Text("  Fix match")
-                }
-                IconButton(onClick = {
-                    val allWatched = group.items.all { it.watched }
-                    group.items.forEach { it.watched = !allWatched }
-                    controller.save(); controller.bump()
-                }) {
-                    Icon(
-                        if (group.items.all { it.watched }) Icons.Default.CheckCircle
+                    Spacer(Modifier.width(8.dp))
+                    GlassIconButton(
+                        onClick = {
+                            val allWatched = group.items.all { it.watched }
+                            group.items.forEach { it.watched = !allWatched }
+                            controller.save(); controller.bump()
+                        },
+                        icon = if (group.items.all { it.watched }) Icons.Default.CheckCircle
                         else Icons.Default.RadioButtonUnchecked,
                         contentDescription = "Toggle watched",
-                        tint = Color.White,
+                    )
+                }
+                Column(
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        group.title, color = Color.White, fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (group.rating != null) {
+                            Icon(
+                                Icons.Default.Star, contentDescription = null,
+                                tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                " %.1f".format(group.rating), color = Color.White,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            Text("  |  ", color = Color(0xFF8FA1BC), fontSize = 13.sp)
+                        }
+                        Text(
+                            listOfNotNull(
+                                group.year?.toString(),
+                                first.type.name.lowercase().replaceFirstChar { it.uppercase() },
+                                first.runtimeMin?.let { "${it}m" },
+                            ).joinToString(" | "),
+                            color = Color(0xFFD6DEEA), fontSize = 13.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        listOfNotNull(
+                            if (group.isShow) {
+                                "${group.episodeCount} Episodes" +
+                                    (if (group.watchedCount > 0) " · ${group.watchedCount} watched" else "")
+                            } else null,
+                            first.parsed.quality,
+                            formatSize(first.sizeBytes).ifBlank { null },
+                            first.matchSource?.let { "via $it" },
+                        ).joinToString(" | "),
+                        color = Color(0xFF9FB0C9), fontSize = 12.sp, maxLines = 2,
                     )
                 }
             }
-            first.overview?.let { overview ->
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    overview, color = Color(0xFFD6DEEA), fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-            Text(
-                if (group.isShow) "Episodes" else "Files",
-                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            Spacer(Modifier.height(8.dp))
         }
 
-        items(group.sortedEpisodes, key = { it.id }) { item ->
+        item {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { onPlay(item) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.width(96.dp).aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(8.dp))
+                    modifier = Modifier.weight(1f).height(58.dp)
+                        .clip(RoundedCornerShape(29.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xF5FFFFFF), Color(0xCCFFFFFF))))
+                        .clickable { onPlay(playTarget) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    PosterImage(
-                        url = item.stillUrl ?: group.backdropUrl ?: group.posterUrl,
-                        title = item.episodeTitle ?: group.title,
-                        modifier = Modifier.fillMaxSize(), maxWidth = 400,
-                    )
-                    if (item.progressFraction > 0f && !item.watched) {
-                        LinearProgressIndicator(
-                            progress = { item.progressFraction },
-                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color(0x66000000),
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.PlayArrow, contentDescription = null,
+                            tint = Color(0xFF0B0E14), modifier = Modifier.size(26.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                if (resume != null) "Resume" else "Play",
+                                color = Color(0xFF0B0E14), fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (resume != null) {
+                                Text(
+                                    "Last: ${formatDuration(resume.progressMs)}",
+                                    color = Color(0xFF3A4658), fontSize = 11.sp,
+                                )
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    val epLabel = when {
-                        item.season != null && item.episode != null ->
-                            "S${item.season} E${item.episode}" +
-                                (item.parsed.episodeEnd?.let { "-E$it" } ?: "")
-                        item.episode != null -> "Episode ${item.episode}"
-                        else -> item.parsed.quality ?: "Video"
+                Spacer(Modifier.width(10.dp))
+                GlassIconButton(
+                    onClick = { fixItem = playTarget },
+                    icon = Icons.Default.Build,
+                    contentDescription = "Fix match",
+                    size = 54.dp,
+                )
+            }
+        }
+
+        if (first.genres.isNotEmpty()) {
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(first.genres) { genre ->
+                        GlassSurface(shape = RoundedCornerShape(50)) {
+                            Text(
+                                genre, color = Color(0xFFD6DEEA), fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            )
+                        }
                     }
-                    Text(
-                        listOfNotNull(epLabel, item.episodeTitle).joinToString(" · "),
-                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        listOfNotNull(
-                            item.parsed.quality,
-                            item.parsed.languages.joinToString("/").ifBlank { null },
-                            formatSize(item.sizeBytes).ifBlank { null },
-                            if (item.durationMs > 0) formatDuration(item.durationMs) else null,
-                            if (item.watched) "Watched" else null,
-                            if (!item.isMatched) "Unmatched" else null,
-                        ).joinToString(" · "),
-                        color = Color(0xFF8FA1BC), fontSize = 12.sp, maxLines = 1,
-                    )
-                    Text(
-                        item.fileName, color = Color(0xFF5F718C), fontSize = 11.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
                 }
-                IconButton(onClick = { fixItem = item }) {
-                    Icon(Icons.Default.Build, "Fix match for this file", tint = Color(0xFF9FB0C9))
-                }
-                IconButton(onClick = { controller.toggleWatched(item) }) {
-                    Icon(
-                        if (item.watched) Icons.Default.CheckCircle
-                        else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = "Toggle watched",
-                        tint = if (item.watched) MaterialTheme.colorScheme.primary else Color(0xFF9FB0C9),
+            }
+        }
+
+        if (!first.isMatched) {
+            item {
+                GlassSurface(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+                ) {
+                    Text(
+                        "Not matched yet — poster/details may be missing. Use Fix match.",
+                        color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                        modifier = Modifier.padding(14.dp),
                     )
                 }
             }
-            HorizontalDivider(
-                color = Color(0xFF1A2130),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
         }
+
+        first.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+            item {
+                Text(
+                    overview, color = Color(0xFFB9C4D4), fontSize = 13.sp,
+                    maxLines = 6, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
+
+        if (group.isShow) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (seasons.size > 1) "Season $activeSeason" else "Episodes",
+                        color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showAllEpisodes = !showAllEpisodes }) {
+                        Text(
+                            if (showAllEpisodes) "Season cards" else "View all ›",
+                            color = Color.White,
+                        )
+                    }
+                }
+                if (seasons.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(seasons) { season ->
+                            FilterChip(
+                                selected = season == activeSeason,
+                                onClick = { selectedSeason = season },
+                                label = { Text("Season $season") },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            if (!showAllEpisodes) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(seasonEpisodes, key = { it.id }) { episode ->
+                            EpisodeCard(
+                                group = group, item = episode,
+                                onClick = { onPlay(episode) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            } else {
+                items(group.sortedEpisodes, key = { it.id }) { episode ->
+                    EpisodeRow(
+                        group = group, item = episode,
+                        onPlay = { onPlay(episode) },
+                        onFix = { fixItem = episode },
+                        onToggleWatched = { controller.toggleWatched(episode) },
+                    )
+                }
+            }
+        } else {
+            item {
+                Text(
+                    "Files", color = Color.White, fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            items(group.sortedEpisodes, key = { it.id }) { episode ->
+                EpisodeRow(
+                    group = group, item = episode,
+                    onPlay = { onPlay(episode) },
+                    onFix = { fixItem = episode },
+                    onToggleWatched = { controller.toggleWatched(episode) },
+                )
+            }
+        }
+
         item { Spacer(Modifier.height(28.dp)) }
     }
 
@@ -224,6 +315,145 @@ fun DetailScreen(
             item = item,
             onDismiss = { fixItem = null },
         )
+    }
+}
+
+@Composable
+private fun EpisodeCard(
+    group: MediaGroup,
+    item: MediaItem,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(220.dp).clickable { onClick() },
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(14.dp)),
+        ) {
+            PosterImage(
+                url = item.stillUrl ?: group.backdropUrl ?: group.posterUrl,
+                title = item.episodeTitle ?: group.title,
+                modifier = Modifier.fillMaxSize(), maxWidth = 500,
+            )
+            if (item.progressFraction > 0f && !item.watched) {
+                LinearProgressIndicator(
+                    progress = { item.progressFraction },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color(0x66000000),
+                )
+            }
+            if (item.watched) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                        .background(Color(0xCC000000), RoundedCornerShape(50)).padding(4.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Check, contentDescription = "Watched",
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        val num = item.episode ?: item.parsed.absoluteEpisode
+        Text(
+            listOfNotNull(num?.let { "$it." }, item.episodeTitle ?: group.title).joinToString(" "),
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(
+                item.parsed.quality,
+                formatDuration(item.durationMs).takeIf { item.durationMs > 0 },
+            ).joinToString(" · ")
+                .ifBlank { if (item.watched) "Watched" else "Episode" },
+            color = Color(0xFF8FA1BC), fontSize = 11.sp, maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun EpisodeRow(
+    group: MediaGroup,
+    item: MediaItem,
+    onPlay: () -> Unit,
+    onFix: () -> Unit,
+    onToggleWatched: () -> Unit,
+) {
+    GlassSurface(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()
+            .clickable { onPlay() },
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.width(96.dp).aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(10.dp)),
+            ) {
+                PosterImage(
+                    url = item.stillUrl ?: group.backdropUrl ?: group.posterUrl,
+                    title = item.episodeTitle ?: group.title,
+                    modifier = Modifier.fillMaxSize(), maxWidth = 400,
+                )
+                if (item.progressFraction > 0f && !item.watched) {
+                    LinearProgressIndicator(
+                        progress = { item.progressFraction },
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color(0x66000000),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                val epLabel = when {
+                    item.season != null && item.episode != null ->
+                        "S${item.season} E${item.episode}" +
+                            (item.parsed.episodeEnd?.let { "-E$it" } ?: "")
+                    item.episode != null -> "Episode ${item.episode}"
+                    else -> item.parsed.quality ?: "Video"
+                }
+                Text(
+                    listOfNotNull(epLabel, item.episodeTitle).joinToString(" · "),
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(
+                        item.parsed.quality,
+                        formatSize(item.sizeBytes).ifBlank { null },
+                        if (item.durationMs > 0) formatDuration(item.durationMs) else null,
+                        if (item.watched) "Watched" else null,
+                        if (!item.isMatched) "Unmatched" else null,
+                    ).joinToString(" · "),
+                    color = Color(0xFF8FA1BC), fontSize = 12.sp, maxLines = 1,
+                )
+                Text(
+                    item.fileName, color = Color(0xFF7A8AA3), fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onFix, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Default.Build, "Fix match", tint = Color(0xFF9FB0C9),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onToggleWatched, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    if (item.watched) Icons.Default.CheckCircle
+                    else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = "Toggle watched",
+                    tint = if (item.watched) MaterialTheme.colorScheme.primary else Color(0xFF9FB0C9),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
@@ -284,13 +514,17 @@ fun FixMatchDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xFF141A24),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("Fix match", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Fix match", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     item.fileName, fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                    color = Color(0xFF9FB0C9), maxLines = 2,
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -298,6 +532,9 @@ fun FixMatchDialog(
                         value = query, onValueChange = { query = it },
                         label = { Text("Title to search") }, singleLine = true,
                         modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        ),
                     )
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = { doSearch() }, enabled = !searching) { Text("Search") }
@@ -310,37 +547,42 @@ fun FixMatchDialog(
                             onValueChange = { targetSeason = it.filter { c -> c.isDigit() } },
                             label = { Text("Season") }, singleLine = true,
                             modifier = Modifier.weight(1f),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            ),
                         )
                         OutlinedTextField(
                             value = targetEpisode,
                             onValueChange = { targetEpisode = it.filter { c -> c.isDigit() } },
                             label = { Text("Episode") }, singleLine = true,
                             modifier = Modifier.weight(1f),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            ),
                         )
                     }
                     Text(
                         "Correct the season/episode if numbering is offset — the same offset " +
                             "is applied to the remaining episodes.",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp, color = Color(0xFF8FA1BC),
                     )
                 }
                 Spacer(Modifier.height(12.dp))
                 when {
                     searching -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                        Text("  Searching TMDB/TVMaze/AniList…")
+                        Text("  Searching TMDB/TVMaze/AniList…", color = Color.White)
                     }
                     searched && results.isEmpty() ->
-                        Text("No results. Try a shorter or alternate title.")
+                        Text("No results. Try a shorter or alternate title.", color = Color.White)
                     else -> LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         items(results) { candidate ->
                             Row(
                                 modifier = Modifier.fillMaxWidth()
                                     .clickable { selected = candidate }
                                     .background(
-                                        if (selected == candidate) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else Color.Transparent,
+                                        if (selected == candidate) Color(0x33FFFFFF)
+                                        else Color.Transparent,
                                         RoundedCornerShape(10.dp),
                                     )
                                     .padding(8.dp),
@@ -359,6 +601,7 @@ fun FixMatchDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         candidate.title, fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
@@ -369,7 +612,7 @@ fun FixMatchDialog(
                                             candidate.rating?.let { "★ %.1f".format(it) },
                                         ).joinToString(" · "),
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = Color(0xFF8FA1BC),
                                     )
                                 }
                                 RadioButton(selected = selected == candidate, onClick = null)
@@ -424,14 +667,14 @@ fun FoldersScreen(
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
             Text(
-                "Folders", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                "Folders", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
             val folders = remember(controller.version) { controller.store.folders() }
             folders.forEach { folder ->
-                Surface(
+                GlassSurface(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -459,9 +702,9 @@ fun FoldersScreen(
                 }
             }
             if (folders.isEmpty()) {
-                Surface(
+                GlassSurface(
                     modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Text(
                         "No folder picked yet",
@@ -471,9 +714,9 @@ fun FoldersScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Surface(
+            GlassSurface(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -497,7 +740,7 @@ fun FoldersScreen(
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "All files", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                "All files", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(8.dp))
@@ -536,7 +779,7 @@ fun FoldersScreen(
                     }
                 }
             }
-            HorizontalDivider(color = Color(0xFF1A2130), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(horizontal = 16.dp))
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
