@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,100 +91,117 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
     val groups = remember(version, controller.items) { controller.groups() }
     val selectedGroup = groups.firstOrNull { it.key == selectedGroupKey }
     val navLabels = remember(version) { controller.store.navLabels }
+    val accent = MaterialTheme.colorScheme.primary
 
-    Scaffold(
-        bottomBar = {
-            if (selectedGroup == null) {
-                NavigationBar(containerColor = Color(0xFF10151F)) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { tab = t; searchQuery = "" },
-                            icon = {
-                                Icon(
-                                    when (t) {
-                                        Tab.HOME -> Icons.Default.Home
-                                        Tab.FOLDERS -> Icons.Default.Folder
-                                        Tab.SETTINGS -> Icons.Default.Settings
-                                    },
-                                    contentDescription = t.label,
-                                )
-                            },
-                            label = if (navLabels) {
-                                { Text(t.label, fontSize = 11.sp) }
-                            } else null,
-                        )
-                    }
-                }
-            }
-        },
-        containerColor = Color(0xFF0B0E14),
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            when {
-                showLicenses -> LicensesScreen(onBack = { showLicenses = false })
-                showEditHome -> EditHomeScreen(
-                    controller = controller,
-                    onBack = { showEditHome = false },
-                )
-                selectedGroup != null -> DetailScreen(
-                    controller = controller,
-                    group = selectedGroup,
-                    onBack = { selectedGroupKey = null },
-                    onPlay = { playingId = it.id },
-                )
-                tab == Tab.HOME -> HomeScreen(
-                    controller = controller,
-                    groups = groups,
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    onGroupClick = { selectedGroupKey = it.key },
-                    onPlay = { playingId = it.id },
-                    onPickFolder = { folderPicker.launch(null) },
-                    onEditHome = { showEditHome = true },
-                )
-                tab == Tab.FOLDERS -> FoldersScreen(
-                    controller = controller,
-                    onPickFolder = { folderPicker.launch(null) },
-                    onPlay = { playingId = it.id },
-                    onGroupClick = { selectedGroupKey = it.key },
-                )
-                tab == Tab.SETTINGS -> SettingsScreen(
-                    controller = controller,
-                    onPickFolder = { folderPicker.launch(null) },
-                    onLicenses = { showLicenses = true },
-                    onEditHome = { showEditHome = true },
-                )
-            }
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color(0xFF0B0E14), Color(0xFF111726), Color(0xFF0B0E14))
+            )
+        )
+    ) {
+        // Soft colour glows behind the glass cards.
+        Box(
+            modifier = Modifier.size(340.dp).align(Alignment.TopEnd).offset(x = 80.dp, y = (-70).dp)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color.Transparent)))
+        )
+        Box(
+            modifier = Modifier.size(320.dp).align(Alignment.CenterStart).offset(x = (-120).dp)
+                .background(Brush.radialGradient(listOf(Color(0x332B3A5C), Color.Transparent)))
+        )
 
-            // Status toast
-            controller.status?.let { status ->
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .clickable { controller.updateStatus(null) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1E293B),
-                    shadowElevation = 6.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (controller.busy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp), strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
+        Scaffold(
+            bottomBar = {
+                if (selectedGroup == null) {
+                    NavigationBar(containerColor = Color(0xCC0E121A), contentColor = Color.White) {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t; searchQuery = "" },
+                                icon = {
+                                    Icon(
+                                        when (t) {
+                                            Tab.HOME -> Icons.Default.Home
+                                            Tab.FOLDERS -> Icons.Default.Folder
+                                            Tab.SETTINGS -> Icons.Default.Settings
+                                        },
+                                        contentDescription = t.label,
+                                    )
+                                },
+                                label = if (navLabels) {
+                                    { Text(t.label, fontSize = 11.sp) }
+                                } else null,
                             )
-                            Spacer(Modifier.width(10.dp))
                         }
-                        Text(status, color = Color.White, fontSize = 13.sp)
                     }
                 }
-                LaunchedEffect(status, controller.busy) {
-                    if (!controller.busy) {
-                        kotlinx.coroutines.delay(6000)
-                        if (controller.status == status) controller.updateStatus(null)
+            },
+            containerColor = Color.Transparent,
+        ) { padding ->
+            Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+                when {
+                    showLicenses -> LicensesScreen(onBack = { showLicenses = false })
+                    showEditHome -> EditHomeScreen(
+                        controller = controller,
+                        onBack = { showEditHome = false },
+                    )
+                    selectedGroup != null -> DetailScreen(
+                        controller = controller,
+                        group = selectedGroup,
+                        onBack = { selectedGroupKey = null },
+                        onPlay = { playingId = it.id },
+                    )
+                    tab == Tab.HOME -> HomeScreen(
+                        controller = controller,
+                        groups = groups,
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it },
+                        onGroupClick = { selectedGroupKey = it.key },
+                        onPlay = { playingId = it.id },
+                        onPickFolder = { folderPicker.launch(null) },
+                        onEditHome = { showEditHome = true },
+                    )
+                    tab == Tab.FOLDERS -> FoldersScreen(
+                        controller = controller,
+                        onPickFolder = { folderPicker.launch(null) },
+                        onPlay = { playingId = it.id },
+                        onGroupClick = { selectedGroupKey = it.key },
+                    )
+                    tab == Tab.SETTINGS -> SettingsScreen(
+                        controller = controller,
+                        onPickFolder = { folderPicker.launch(null) },
+                        onLicenses = { showLicenses = true },
+                        onEditHome = { showEditHome = true },
+                    )
+                }
+
+                // Status toast
+                controller.status?.let { status ->
+                    GlassSurface(
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .clickable { controller.updateStatus(null) },
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (controller.busy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp), strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(status, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                    LaunchedEffect(status, controller.busy) {
+                        if (!controller.busy) {
+                            kotlinx.coroutines.delay(6000)
+                            if (controller.status == status) controller.updateStatus(null)
+                        }
                     }
                 }
             }
@@ -226,30 +244,47 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.Default.PlayCircle, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp),
+                GlassSurface(shape = RoundedCornerShape(50)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.PlayCircle, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Chopper Player", color = Color.White, fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                GlassIconButton(
+                    onClick = { searchOpen = !searchOpen; if (!searchOpen) onSearchChange("") },
+                    icon = Icons.Default.Search,
+                    contentDescription = "Search library",
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "Chopper Player", color = Color.White, fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                Spacer(Modifier.width(8.dp))
+                GlassIconButton(
+                    onClick = onEditHome,
+                    icon = Icons.Default.Tune,
+                    contentDescription = "Edit home screen",
                 )
-                IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) onSearchChange("") }) {
-                    Icon(Icons.Default.Search, "Search library", tint = Color.White)
-                }
-                IconButton(onClick = onEditHome) {
-                    Icon(Icons.Default.Tune, "Edit home screen", tint = Color.White)
-                }
-                IconButton(onClick = { controller.refresh(scope) }) {
-                    Icon(Icons.Default.Refresh, "Rescan folder", tint = Color.White)
-                }
+                Spacer(Modifier.width(8.dp))
+                GlassIconButton(
+                    onClick = { controller.refresh(scope) },
+                    icon = Icons.Default.Refresh,
+                    contentDescription = "Rescan folder",
+                )
             }
             if (searchOpen) {
                 OutlinedTextField(
                     value = searchQuery, onValueChange = onSearchChange,
                     placeholder = { Text("Search movies, shows, anime…") },
                     singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
@@ -330,7 +365,8 @@ fun HomeScreen(
             item {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        .height(210.dp).clip(RoundedCornerShape(18.dp))
+                        .height(220.dp).clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, GlassBorder, RoundedCornerShape(24.dp))
                         .clickable { onGroupClick(hero) }
                 ) {
                     PosterImage(
@@ -379,11 +415,19 @@ fun HomeScreen(
             val sectionItems = sectionGroups(section.id)
             if (sectionItems.isNotEmpty()) {
                 item {
-                    Text(
-                        section.title, color = Color.White, fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            section.title, color = Color.White, fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${sectionItems.size} ›", color = Color(0xFF9FB0C9), fontSize = 13.sp,
+                        )
+                    }
                 }
                 item {
                     LazyRow(
@@ -417,7 +461,8 @@ fun PosterCard(
     Column(modifier = modifier.width(width).clickable { onClick() }) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
         ) {
             PosterImage(url = group.posterUrl, title = group.title, modifier = Modifier.fillMaxSize())
             if (group.watchedCount > 0 && group.watchedCount == group.episodeCount) {
@@ -478,7 +523,7 @@ fun LibraryGridScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             Text("${groups.size}", color = Color(0xFF8FA1BC), fontSize = 14.sp)

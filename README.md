@@ -3,7 +3,7 @@
 A native Android local video player with a poster-wall library — VidHub-style
 browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.2.1-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.2-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -26,6 +26,13 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   applying a fix offers to fix the remaining episodes with the same naming
   pattern (with season/episode offset correction), remembers the pattern for
   future files, and never overwrites locked/manual matches.
+- **Glass-style design:** frosted translucent cards, rounded posters and
+  controls, soft colour glow behind the home screen, a full backdrop detail
+  page, glass settings sheets and glass player controls.
+- **Rich detail screen:** large backdrop hero with rating, year, type,
+  runtime and size; big Play/Resume pill with last position; genre chips;
+  overview; season chips and horizontal episode cards with "View all" list;
+  fix match and watched actions.
 - **Categories + editable home screen:** Movies / Shows / Anime / Continue
   Watching / Recently Added / Needs Fixing. Reorder, rename, show/hide home
   sections and change poster size; accent colour themes. Toggle the featured
@@ -35,17 +42,21 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 - **Detailed settings:** Audio (preferred language, default volume, delay),
   Video (hardware decoding, default aspect ratio, deband), Subtitles (size,
   delay, visibility), Appearance (accent, poster size, nav labels), Player
-  (default speed, seek step, autoplay next, keep screen on).
+  (default speed, seek step, double-tap play/pause, autoplay next, keep
+  screen on).
 - **mpv player engine** (mpv 0.42 / FFmpeg 9.1 via
   [libmpv-android](https://github.com/midasvo/libmpv-android)): MKV, MP4, AVI,
   MOV, WebM, TS, WMV, ISO and more; HEVC 10-bit, HDR tone-mapping, DTS/TrueHD
   downmix, styled ASS subtitles with embedded fonts, chapters, multiple
   audio/subtitle tracks. Subtitles use the Roboto font so words do not run
   together on phones with unusual system fonts.
-- **Player features:** swipe seek, swipe volume/brightness, double-tap seek,
-  long-press 2×, speed control, audio/subtitle track picker, audio delay,
-  subtitle delay and size adjustment, aspect ratio, screen lock,
-  resume/continue watching, next-episode autoplay, picture-in-picture.
+- **Player features:** double-tap play/pause (option to use double-tap seek
+  instead), swipe seek, swipe volume/brightness, long-press 2×, speed control,
+  audio/subtitle track picker, audio delay, subtitle delay and size
+  adjustment, aspect ratio, screen lock, resume/continue watching,
+  next-episode autoplay, picture-in-picture. The screen sleeps normally
+  unless you turn on *Keep screen on while playing* in Settings; when it is
+  on, the screen stays awake only while a video is actually playing.
 - **Online subtitles:** TV episodes via Gestdown (no key needed);
   OpenSubtitles download with your own API key entered in Settings.
   External `.srt`/`.ass` next to a video are loaded automatically.
