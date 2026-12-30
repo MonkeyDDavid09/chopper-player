@@ -3,7 +3,7 @@
 A native Android local video player with a poster-wall library — VidHub-style
 browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.2.2-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.3-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -29,21 +29,28 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 - **Glass-style design:** frosted translucent cards, rounded posters and
   controls, soft colour glow behind the home screen, a full backdrop detail
   page, glass settings sheets and glass player controls.
-- **Rich detail screen:** large backdrop hero with rating, year, type,
+- **Rich detail screen:** fitted 16:9 backdrop hero (or an uncropped poster
+  beside the title when no wide backdrop exists) with rating, year, type,
   runtime and size; big Play/Resume pill with last position; genre chips;
   overview; season chips and horizontal episode cards with "View all" list;
   fix match and watched actions.
 - **Categories + editable home screen:** Movies / Shows / Anime / Continue
   Watching / Recently Added / Needs Fixing. Reorder, rename, show/hide home
   sections and change poster size; accent colour themes. Toggle the featured
-  banner, poster ratings and bottom bar labels.
+  banner, poster ratings and bottom bar labels. Poster titles always reserve
+  two lines so the rating row lines up across cards.
 - **Several folders:** add more than one videos folder; remove any folder at
   any time.
 - **Detailed settings:** Audio (preferred language, default volume, delay),
   Video (hardware decoding, default aspect ratio, deband), Subtitles (size,
   delay, visibility), Appearance (accent, poster size, nav labels), Player
   (default speed, seek step, double-tap play/pause, autoplay next, keep
-  screen on).
+  screen on), Updates.
+- **In-app updates:** when the app opens it checks GitHub Releases quietly in
+  the background. When a new version exists, Home shows a small banner and
+  Settings → Updates has *Check for updates*. The APK downloads inside the app
+  and then opens the Android installer (allow "install unknown apps" for
+  Chopper Player once if Android asks).
 - **mpv player engine** (mpv 0.42 / FFmpeg 9.1 via
   [libmpv-android](https://github.com/midasvo/libmpv-android)): MKV, MP4, AVI,
   MOV, WebM, TS, WMV, ISO and more; HEVC 10-bit, HDR tone-mapping, DTS/TrueHD
@@ -54,9 +61,13 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   instead), swipe seek, swipe volume/brightness, long-press 2×, speed control,
   audio/subtitle track picker, audio delay, subtitle delay and size
   adjustment, aspect ratio, screen lock, resume/continue watching,
-  next-episode autoplay, picture-in-picture. The screen sleeps normally
-  unless you turn on *Keep screen on while playing* in Settings; when it is
-  on, the screen stays awake only while a video is actually playing.
+  next-episode autoplay, picture-in-picture. Compact transport controls, a
+  thick seek bar with the audio/subtitle/speed/aspect/next options below it,
+  and glass dialogs for the menus. Back gesture/button steps back inside the
+  app (player → detail → home → previous tab) before it closes the app.
+  The screen sleeps normally unless you turn on *Keep screen on while playing*
+  in Settings; when it is on, the screen stays awake only while a video is
+  actually playing.
 - **Online subtitles:** TV episodes via Gestdown (no key needed);
   OpenSubtitles download with your own API key entered in Settings.
   External `.srt`/`.ass` next to a video are loaded automatically.
@@ -80,6 +91,7 @@ Download `ChopperPlayer.apk` from the
 [Releases](https://github.com/MonkeyDDavid09/chopper-player/releases) page or
 from a workflow run's artifacts (Actions tab), then install it (allow
 "install unknown apps" for your browser/file manager if Android asks).
+Newer installs can also be downloaded and installed from inside the app.
 
 First run: **Pick videos folder** → choose the folder with your files →
 wait for scan + scraping → tap a poster → Play.
@@ -119,6 +131,7 @@ and release-signed builds cannot update over each other.
 - Video files never leave the device. Playback and library work offline.
 - Online calls: metadata search (title/year), subtitle search/download, and —
   only if you add a Gemini key — unmatched filenames for identification.
+- Update check calls the public GitHub Releases API for this repository.
 - API keys you enter are stored encrypted with the Android Keystore on your
   device. No keys are baked into the APK or this repo.
 
