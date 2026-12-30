@@ -1,0 +1,211 @@
+package com.chopper.player.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** API keys encrypted with Android Keystore (AES-GCM); never baked into the APK, never in chat. */
+class SecretStore(context: Context) {
+    private val prefs = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry("chopper_keys", null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                "chopper_keys",
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build()
+        )
+        return gen.generateKey()
+    }
+    fun put(name: String, value: String) {
+        if (value.isBlank()) { prefs.edit().remove(name).apply(); return }
+        runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            val enc = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val blob = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+                Base64.encodeToString(enc, Base64.NO_WRAP)
+            prefs.edit().putString(name, blob).apply()
+        }
+    }
+    fun get(name: String): String {
+        val blob = prefs.getString(name, null) ?: return ""
+        return runCatching {
+            val (ivB64, dataB64) = blob.split(":", limit = 2)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE, key(),
+                GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP))
+            )
+            String(cipher.doFinal(Base64.decode(dataB64, Base64.NO_WRAP)), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+}
+
+data class HomeSection(val id: String, val title: String, var visible: Boolean = true)
+
+class Store(context: Context) {
+    private val appContext = context.applicationContext
+    val prefs: SharedPreferences = appContext.getSharedPreferences("chopper", Context.MODE_PRIVATE)
+    val secrets = SecretStore(appContext)
+    private val libraryFile = File(appContext.filesDir, "library.json")
+
+    var folderUri: String?
+        get() = prefs.getString("folder_uri", null)
+        set(v) = prefs.edit().putString("folder_uri", v).apply()
+    var folderLabel: String?
+        get() = prefs.getString("folder_label", null)
+        set(v) = prefs.edit().putString("folder_label", v).apply()
+
+    var accentName: String
+        get() = prefs.getString("accent", "Orange") ?: "Orange"
+        set(v) = prefs.edit().putString("accent", v).apply()
+    var subtitleLanguage: String
+        get() = prefs.getString("sub_lang", "en") ?: "en"
+        set(v) = prefs.edit().putString("sub_lang", v).apply()
+    var posterScale: Float
+        get() = prefs.getFloat("poster_scale", 1f)
+        set(v) = prefs.edit().putFloat("poster_scale", v).apply()
+
+    fun homeSections(): List<HomeSection> {
+        val raw = prefs.getString("home_sections", null)
+        val defaults = listOf(
+            HomeSection("continue", "Continue Watching"),
+            HomeSection("recent", "Recently Added"),
+            HomeSection("movies", "Movies"),
+            HomeSection("shows", "Shows"),
+            HomeSection("anime", "Anime"),
+            HomeSection("unmatched", "Needs Fixing"),
+        )
+        if (raw == null) return defaults
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                HomeSection(o.getString("id"), o.getString("title"), o.optBoolean("visible", true))
+            }
+            // Merge any new default sections not yet present.
+            list + defaults.filter { d -> list.none { it.id == d.id } }
+        }.getOrDefault(defaults)
+    }
+
+    fun saveHomeSections(sections: List<HomeSection>) {
+        val arr = JSONArray()
+        sections.forEach {
+            arr.put(JSONObject().put("id", it.id).put("title", it.title).put("visible", it.visible))
+        }
+        prefs.edit().putString("home_sections", arr.toString()).apply()
+    }
+
+    /** Remembered manual-fix patterns: normalized parsed title -> candidate JSON. */
+    fun patternFor(normalizedTitle: String): MatchCandidate? {
+        val raw = prefs.getString("pattern:$normalizedTitle", null) ?: return null
+        return runCatching { candidateFromJson(JSONObject(raw)) }.getOrNull()
+    }
+    fun savePattern(normalizedTitle: String, candidate: MatchCandidate) {
+        prefs.edit().putString("pattern:$normalizedTitle", candidateToJson(candidate).toString()).apply()
+    }
+
+    fun saveLibrary(items: List<MediaItem>) {
+        val arr = JSONArray()
+        items.forEach { arr.put(itemToJson(it)) }
+        val tmp = File(appContext.filesDir, "library.json.tmp")
+        tmp.writeText(arr.toString())
+        tmp.renameTo(libraryFile)
+    }
+
+    fun loadLibrary(): List<MediaItem> {
+        if (!libraryFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(libraryFile.readText())
+            (0 until arr.length()).mapNotNull { runCatching { itemFromJson(arr.getJSONObject(it)) }.getOrNull() }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun candidateToJson(c: MatchCandidate) = JSONObject().apply {
+        put("source", c.source); put("id", c.id); put("title", c.title)
+        c.year?.let { put("year", it) }
+        put("type", c.type.name)
+        c.posterUrl?.let { put("poster", it) }; c.backdropUrl?.let { put("backdrop", it) }
+        c.overview?.let { put("overview", it) }
+        put("genres", JSONArray(c.genres))
+        c.rating?.let { put("rating", it) }; c.runtimeMin?.let { put("runtime", it) }
+    }
+
+    private fun candidateFromJson(o: JSONObject) = MatchCandidate(
+        source = o.getString("source"), id = o.getString("id"), title = o.getString("title"),
+        year = if (o.has("year")) o.getInt("year") else null,
+        type = runCatching { MediaType.valueOf(o.getString("type")) }.getOrDefault(MediaType.UNKNOWN),
+        posterUrl = o.optString("poster").ifBlank { null },
+        backdropUrl = o.optString("backdrop").ifBlank { null },
+        overview = o.optString("overview").ifBlank { null },
+        genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+        rating = if (o.has("rating")) o.getDouble("rating") else null,
+        runtimeMin = if (o.has("runtime")) o.getInt("runtime") else null,
+    )
+
+    private fun itemToJson(m: MediaItem) = JSONObject().apply {
+        put("id", m.id); put("fileName", m.fileName); put("size", m.sizeBytes); put("modified", m.modifiedMs)
+        put("pTitle", m.parsed.title)
+        m.parsed.year?.let { put("pYear", it) }; m.parsed.season?.let { put("pSeason", it) }
+        m.parsed.episode?.let { put("pEpisode", it) }; m.parsed.episodeEnd?.let { put("pEpisodeEnd", it) }
+        m.parsed.absoluteEpisode?.let { put("pAbsolute", it) }
+        m.parsed.quality?.let { put("quality", it) }
+        put("languages", JSONArray(m.parsed.languages)); put("isEpisode", m.parsed.isEpisode)
+        put("type", m.type.name)
+        m.matchedTitle?.let { put("matchedTitle", it) }; m.matchedYear?.let { put("matchedYear", it) }
+        m.posterUrl?.let { put("poster", it) }; m.backdropUrl?.let { put("backdrop", it) }
+        m.overview?.let { put("overview", it) }; put("genres", JSONArray(m.genres))
+        m.rating?.let { put("rating", it) }; m.runtimeMin?.let { put("runtime", it) }
+        m.matchSource?.let { put("matchSource", it) }; m.matchId?.let { put("matchId", it) }
+        put("confidence", m.confidence); put("locked", m.locked)
+        m.episodeTitle?.let { put("episodeTitle", it) }; m.stillUrl?.let { put("still", it) }
+        m.subtitleUri?.let { put("subtitleUri", it) }
+        m.downloadedSubtitlePath?.let { put("dlSub", it) }
+        put("progressMs", m.progressMs); put("durationMs", m.durationMs); put("watched", m.watched)
+        put("addedMs", m.addedMs)
+        m.seasonOverride?.let { put("seasonOverride", it) }; m.episodeOverride?.let { put("episodeOverride", it) }
+    }
+
+    private fun itemFromJson(o: JSONObject): MediaItem {
+        fun optInt(k: String) = if (o.has(k)) o.getInt(k) else null
+        fun optStr(k: String) = o.optString(k).ifBlank { null }
+        val parsed = ParsedName(
+            title = o.getString("pTitle"), year = optInt("pYear"), season = optInt("pSeason"),
+            episode = optInt("pEpisode"), episodeEnd = optInt("pEpisodeEnd"),
+            absoluteEpisode = optInt("pAbsolute"), quality = optStr("quality"),
+            languages = o.optJSONArray("languages")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            isEpisode = o.optBoolean("isEpisode"),
+        )
+        return MediaItem(
+            id = o.getString("id"), fileName = o.getString("fileName"),
+            sizeBytes = o.optLong("size"), modifiedMs = o.optLong("modified"), parsed = parsed,
+            type = runCatching { MediaType.valueOf(o.optString("type")) }.getOrDefault(MediaType.UNKNOWN),
+            matchedTitle = optStr("matchedTitle"), matchedYear = optInt("matchedYear"),
+            posterUrl = optStr("poster"), backdropUrl = optStr("backdrop"), overview = optStr("overview"),
+            genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            rating = if (o.has("rating")) o.getDouble("rating") else null,
+            runtimeMin = optInt("runtime"), matchSource = optStr("matchSource"), matchId = optStr("matchId"),
+            confidence = o.optDouble("confidence"), locked = o.optBoolean("locked"),
+            episodeTitle = optStr("episodeTitle"), stillUrl = optStr("still"),
+            subtitleUri = optStr("subtitleUri"), downloadedSubtitlePath = optStr("dlSub"),
+            progressMs = o.optLong("progressMs"), durationMs = o.optLong("durationMs"),
+            watched = o.optBoolean("watched"), addedMs = o.optLong("addedMs", System.currentTimeMillis()),
+            seasonOverride = optInt("seasonOverride"), episodeOverride = optInt("episodeOverride"),
+        )
+    }
+}
