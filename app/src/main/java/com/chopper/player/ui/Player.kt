@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Rational
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -77,18 +78,20 @@ fun PlayerScreen(
     var durationMs by remember { mutableLongStateOf(item.durationMs) }
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(store.defaultSpeed) }
     var indicator by remember { mutableStateOf<String?>(null) }
     var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var showSpeed by remember { mutableStateOf(false) }
     var trackDialog by remember { mutableStateOf<String?>(null) } // "audio" | "sub"
     var tracks by remember { mutableStateOf<List<TrackInfo>>(emptyList()) }
     var showSubMenu by remember { mutableStateOf(false) }
-    var subDelay by remember { mutableFloatStateOf(0f) }
-    var subScale by remember { mutableFloatStateOf(1f) }
-    var subsVisible by remember { mutableStateOf(true) }
-    var aspectIndex by remember { mutableIntStateOf(0) }
+    var subDelay by remember { mutableFloatStateOf(store.subDelay) }
+    var subScale by remember { mutableFloatStateOf(store.subScale) }
+    var subsVisible by remember { mutableStateOf(store.subVisible) }
+    var audioDelay by remember { mutableFloatStateOf(store.audioDelay) }
+    var aspectIndex by remember { mutableIntStateOf(store.defaultAspect.coerceIn(0, 4)) }
     val aspects = listOf("Auto" to "-1", "16:9" to "16:9", "4:3" to "4:3", "21:9" to "21:9", "Fill" to "fill")
+    val seekStepMs = store.seekStepSec * 1000L
     var showSubtitleDownload by remember { mutableStateOf(false) }
     var subtitleResults by remember { mutableStateOf<List<SubtitleResult>>(emptyList()) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
@@ -108,6 +111,17 @@ fun PlayerScreen(
         if (durationMs > 0) onProgress(item, positionMs, durationMs, watched || item.watched)
     }
 
+    fun applyAspect(index: Int, instance: MPVLib?) {
+        val value = aspects[index.coerceIn(0, aspects.lastIndex)].second
+        if (value == "fill") {
+            instance?.setPropertyString("video-aspect-override", "-1")
+            instance?.setPropertyDouble("panscan", 1.0)
+        } else {
+            instance?.setPropertyDouble("panscan", 0.0)
+            instance?.setPropertyString("video-aspect-override", value)
+        }
+    }
+
     // Create mpv once per item (parent keys this composable by item id).
     DisposableEffect(item.id) {
         val instance = MPVLib.create(context.applicationContext)
@@ -115,7 +129,15 @@ fun PlayerScreen(
             errorText = "Player engine failed to start on this device."
         } else {
             instance.setOptionString("gpu-context", "android")
-            instance.setOptionString("hwdec", "mediacodec")
+            instance.setOptionString("hwdec", if (store.hwdec) "mediacodec" else "no")
+            instance.setOptionString("deband", if (store.deband) "yes" else "no")
+            if (store.audioLanguage != "auto") {
+                instance.setOptionString("alang", store.audioLanguage)
+            }
+            instance.setOptionString("sub-scale", subScale.toString())
+            instance.setOptionString("sub-delay", subDelay.toString())
+            instance.setOptionString("sub-visibility", if (subsVisible) "yes" else "no")
+            instance.setOptionString("speed", speed.toString())
             instance.setOptionString("vo", "gpu")
             instance.setOptionString("force-window", "no")
             instance.setOptionString("idle", "once")
@@ -124,6 +146,11 @@ fun PlayerScreen(
             instance.setOptionString("cache", "yes")
             instance.setOptionString("demuxer-max-bytes", "64MiB")
             instance.init()
+            runCatching { instance.setPropertyDouble("volume", store.defaultVolume.toDouble()) }
+            runCatching { instance.setPropertyDouble("audio-delay", audioDelay.toDouble()) }
+            if (store.keepScreenOn) {
+                runCatching { activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
             // Seekable SAF access without copying the file.
             runCatching {
                 instance.registerStreamProtocol("local") { uri ->
@@ -150,6 +177,7 @@ fun PlayerScreen(
                     if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
                         scope.launch(Dispatchers.Main) {
                             fileLoaded = true
+                            applyAspect(aspectIndex, instance)
                             val dur = instance.getPropertyDouble("duration")
                             if (dur != null && dur > 0) durationMs = (dur * 1000).toLong()
                             // Resume
@@ -174,7 +202,7 @@ fun PlayerScreen(
                         when (reason) {
                             MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF -> {
                                 onProgress(item, durationMs, durationMs, true)
-                                if (nextItem != null) onNext() else onBack()
+                                if (nextItem != null && store.autoplayNext) onNext() else onBack()
                             }
                             MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR -> {
                                 errorText = "Could not play this file (mpv error $error). " +
@@ -188,6 +216,7 @@ fun PlayerScreen(
         }
         onDispose {
             saveProgress()
+            runCatching { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             runCatching { instance?.destroy() }
             mpv = null
         }
@@ -292,9 +321,9 @@ fun PlayerScreen(
                             onDoubleTap = { offset ->
                                 if (!locked) {
                                     if (offset.x < size.width / 2) {
-                                        seekTo(positionMs - 10_000); showIndicator("-10s")
+                                        seekTo(positionMs - seekStepMs); showIndicator("-${seekStepMs / 1000}s")
                                     } else {
-                                        seekTo(positionMs + 10_000); showIndicator("+10s")
+                                        seekTo(positionMs + seekStepMs); showIndicator("+${seekStepMs / 1000}s")
                                     }
                                 }
                             },
@@ -469,8 +498,15 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { seekTo(positionMs - 10_000) }) {
-                            Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White)
+                        IconButton(onClick = { seekTo(positionMs - seekStepMs) }) {
+                            Icon(
+                                when (seekStepMs) {
+                                    5_000L -> Icons.Default.Replay5
+                                    15_000L, 30_000L -> Icons.Default.Replay30
+                                    else -> Icons.Default.Replay10
+                                },
+                                "Back ${seekStepMs / 1000} seconds", tint = Color.White,
+                            )
                         }
                         IconButton(onClick = { togglePause() }, modifier = Modifier.size(56.dp)) {
                             Icon(
@@ -479,8 +515,15 @@ fun PlayerScreen(
                                 tint = Color.White, modifier = Modifier.size(40.dp),
                             )
                         }
-                        IconButton(onClick = { seekTo(positionMs + 10_000) }) {
-                            Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White)
+                        IconButton(onClick = { seekTo(positionMs + seekStepMs) }) {
+                            Icon(
+                                when (seekStepMs) {
+                                    5_000L -> Icons.Default.Forward5
+                                    15_000L, 30_000L -> Icons.Default.Forward30
+                                    else -> Icons.Default.Forward10
+                                },
+                                "Forward ${seekStepMs / 1000} seconds", tint = Color.White,
+                            )
                         }
                         TextButton(onClick = { showSpeed = true }) {
                             Text("${speed}×", color = Color.White, fontWeight = FontWeight.Bold)
@@ -493,14 +536,7 @@ fun PlayerScreen(
                         }
                         IconButton(onClick = {
                             aspectIndex = (aspectIndex + 1) % aspects.size
-                            val value = aspects[aspectIndex].second
-                            if (value == "fill") {
-                                mpv?.setPropertyString("video-aspect-override", "-1")
-                                mpv?.setPropertyDouble("panscan", 1.0)
-                            } else {
-                                mpv?.setPropertyDouble("panscan", 0.0)
-                                mpv?.setPropertyString("video-aspect-override", value)
-                            }
+                            applyAspect(aspectIndex, mpv)
                             showIndicator("Aspect: ${aspects[aspectIndex].first}")
                         }) { Icon(Icons.Default.AspectRatio, "Aspect ratio", tint = Color.White) }
                         if (nextItem != null) {
@@ -546,6 +582,21 @@ fun PlayerScreen(
             title = { Text(if (kind == "audio") "Audio track" else "Subtitle track") },
             text = {
                 Column {
+                    if (kind == "audio") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Delay ${"%.1f".format(audioDelay)}s", modifier = Modifier.weight(1f))
+                            OutlinedButton(onClick = {
+                                audioDelay = "%.1f".format(audioDelay - 0.1f).toFloatOrNull() ?: 0f
+                                mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
+                            }) { Text("-0.1") }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = {
+                                audioDelay = "%.1f".format(audioDelay + 0.1f).toFloatOrNull() ?: 0f
+                                mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
+                            }) { Text("+0.1") }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                     if (kind == "sub") {
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable {
