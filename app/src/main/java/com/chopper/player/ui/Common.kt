@@ -229,9 +229,9 @@ fun GlassDialog(
 @Composable
 fun GlassPillButton(
     text: String,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
