@@ -9,14 +9,19 @@ import android.util.Rational
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,6 +149,12 @@ fun PlayerScreen(
 
     fun saveProgress(watched: Boolean = false) {
         if (durationMs > 0) onProgress(item, positionMs, durationMs, watched || item.watched)
+    }
+
+    // Back gesture / button leaves the player (saves progress first).
+    BackHandler(enabled = !inPip) {
+        saveProgress()
+        onBack()
     }
 
     fun applyAspect(index: Int, instance: MPVLib?) {
@@ -494,11 +507,12 @@ fun PlayerScreen(
                         onClick = { saveProgress(); onBack() },
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
+                        size = 38.dp, iconSize = 20.dp,
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            item.displayTitle, color = Color.White, fontSize = 15.sp,
+                            item.displayTitle, color = Color.White, fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -515,17 +529,11 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    GlassSurface(shape = RoundedCornerShape(50)) {
-                        Text(
-                            formatDuration(positionMs), color = Color.White, fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
                     GlassIconButton(
                         onClick = { locked = true },
                         icon = Icons.Default.LockOpen,
                         contentDescription = "Lock controls",
+                        size = 38.dp, iconSize = 20.dp,
                     )
                     Spacer(Modifier.width(8.dp))
                     GlassIconButton(
@@ -540,14 +548,15 @@ fun PlayerScreen(
                         },
                         icon = Icons.Default.PictureInPictureAlt,
                         contentDescription = "Picture in picture",
+                        size = 38.dp, iconSize = 20.dp,
                     )
                 }
 
-                // Centre transport controls
+                // Centre transport controls: small and compact.
                 Row(
                     modifier = Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     GlassIconButton(
                         onClick = { seekTo(positionMs - seekStepMs) },
@@ -557,10 +566,10 @@ fun PlayerScreen(
                             else -> Icons.Default.Replay10
                         },
                         contentDescription = "Back ${seekStepMs / 1000} seconds",
-                        size = 52.dp, iconSize = 26.dp,
+                        size = 40.dp, iconSize = 20.dp,
                     )
                     Box(
-                        modifier = Modifier.size(78.dp).clip(CircleShape)
+                        modifier = Modifier.size(58.dp).clip(CircleShape)
                             .background(Color(0x40FFFFFF))
                             .border(1.dp, Color(0x55FFFFFF), CircleShape)
                             .clickable { togglePause() },
@@ -569,7 +578,7 @@ fun PlayerScreen(
                         Icon(
                             if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
                             contentDescription = if (paused) "Play" else "Pause",
-                            tint = Color.White, modifier = Modifier.size(42.dp),
+                            tint = Color.White, modifier = Modifier.size(30.dp),
                         )
                     }
                     GlassIconButton(
@@ -580,37 +589,30 @@ fun PlayerScreen(
                             else -> Icons.Default.Forward10
                         },
                         contentDescription = "Forward ${seekStepMs / 1000} seconds",
-                        size = 52.dp, iconSize = 26.dp,
+                        size = 40.dp, iconSize = 20.dp,
                     )
                 }
 
-                // Bottom glass sheet: timeline + tools
+                // Bottom glass sheet: thick seek bar on top, options below it.
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 14.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .background(Color(0x99101318))
-                        .border(1.dp, GlassBorder, RoundedCornerShape(24.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             formatDuration(seekPreviewMs ?: positionMs),
                             color = Color.White, fontSize = 12.sp,
                         )
-                        Slider(
-                            value = (seekPreviewMs ?: positionMs).toFloat(),
-                            onValueChange = { seekPreviewMs = it.toLong() },
-                            onValueChangeFinished = {
-                                seekPreviewMs?.let { seekTo(it) }; seekPreviewMs = null
-                            },
-                            valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color(0x55FFFFFF),
-                            ),
+                        SeekBar(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            onPreview = { seekPreviewMs = it },
+                            onSeek = { seekTo(it) },
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                         )
                         Text(
                             "-" + formatDuration(
@@ -620,28 +622,47 @@ fun PlayerScreen(
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { loadTracks(); trackDialog = "audio" }) {
-                            Icon(Icons.Default.MusicNote, "Audio tracks", tint = Color.White)
+                        PlayerToolButton(
+                            icon = Icons.Default.MusicNote,
+                            label = "Audio",
+                            onClick = { loadTracks(); trackDialog = "audio" },
+                        )
+                        PlayerToolButton(
+                            icon = Icons.Default.Subtitles,
+                            label = "Subtitles",
+                            onClick = { showSubMenu = true },
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .clickable { showSpeed = true }.padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                "${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed}×",
+                                color = Color.White, fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp, modifier = Modifier.padding(top = 3.dp),
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text("Speed", color = Color(0xFFB9C4D4), fontSize = 10.sp)
                         }
-                        IconButton(onClick = { showSubMenu = true }) {
-                            Icon(Icons.Default.Subtitles, "Subtitles", tint = Color.White)
-                        }
-                        TextButton(onClick = { showSpeed = true }) {
-                            Text("${speed}×", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = {
-                            aspectIndex = (aspectIndex + 1) % aspects.size
-                            applyAspect(aspectIndex, mpv)
-                            showIndicator("Aspect: ${aspects[aspectIndex].first}")
-                        }) { Icon(Icons.Default.AspectRatio, "Aspect ratio", tint = Color.White) }
+                        PlayerToolButton(
+                            icon = Icons.Default.AspectRatio,
+                            label = "Aspect",
+                            onClick = {
+                                aspectIndex = (aspectIndex + 1) % aspects.size
+                                applyAspect(aspectIndex, mpv)
+                                showIndicator("Aspect: ${aspects[aspectIndex].first}")
+                            },
+                        )
                         if (nextItem != null) {
-                            IconButton(onClick = { saveProgress(); onNext() }) {
-                                Icon(Icons.Default.SkipNext, "Next episode", tint = Color.White)
-                            }
+                            PlayerToolButton(
+                                icon = Icons.Default.SkipNext,
+                                label = "Next",
+                                onClick = { saveProgress(); onNext() },
+                            )
                         }
                     }
                 }
@@ -650,128 +671,182 @@ fun PlayerScreen(
     }
 
     if (showSpeed) {
-        AlertDialog(
-            onDismissRequest = { showSpeed = false },
-            containerColor = Color(0xFF141A24),
-            title = { Text("Playback speed", color = Color.White) },
-            text = {
-                Column {
-                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
+        GlassDialog(title = "Playback speed", onDismiss = { showSpeed = false }) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
+                    val selected = speed == s
+                    val accent = MaterialTheme.colorScheme.primary
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) accent.copy(alpha = 0.20f) else Color(0x14FFFFFF))
+                            .border(
+                                1.dp,
+                                if (selected) accent else Color(0x1FFFFFFF),
+                                RoundedCornerShape(14.dp),
+                            )
+                            .clickable {
                                 speed = s
                                 mpv?.setPropertyDouble("speed", s.toDouble())
                                 showSpeed = false
-                            }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = speed == s, onClick = null)
-                            Text("  ${s}×", color = Color.White)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${if (s == s.toInt().toFloat()) s.toInt().toString() else s}×",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Icon(
+                                Icons.Default.Check, contentDescription = "Selected",
+                                tint = accent, modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showSpeed = false }) { Text("Close") } },
-        )
+            }
+        }
     }
 
     trackDialog?.let { kind ->
         val list = tracks.filter { it.type == if (kind == "audio") "audio" else "sub" }
-        AlertDialog(
-            onDismissRequest = { trackDialog = null },
-            containerColor = Color(0xFF141A24),
-            title = { Text(if (kind == "audio") "Audio track" else "Subtitle track", color = Color.White) },
-            text = {
-                Column {
-                    if (kind == "audio") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Delay ${"%.1f".format(audioDelay)}s", modifier = Modifier.weight(1f), color = Color.White)
-                            OutlinedButton(onClick = {
-                                audioDelay = "%.1f".format(audioDelay - 0.1f).toFloatOrNull() ?: 0f
-                                mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
-                            }) { Text("-0.1") }
-                            Spacer(Modifier.width(8.dp))
-                            OutlinedButton(onClick = {
-                                audioDelay = "%.1f".format(audioDelay + 0.1f).toFloatOrNull() ?: 0f
-                                mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
-                            }) { Text("+0.1") }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    if (kind == "sub") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                mpv?.setPropertyString("sid", "no"); trackDialog = null
-                            }.padding(vertical = 10.dp)
-                        ) { Text("Off", color = Color.White) }
-                    }
-                    if (list.isEmpty()) {
+        GlassDialog(
+            title = if (kind == "audio") "Audio track" else "Subtitle track",
+            onDismiss = { trackDialog = null },
+        ) {
+            Column(
+                modifier = Modifier.heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (kind == "audio") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            "No ${if (kind == "audio") "audio" else "subtitle"} tracks in this file.",
-                            color = Color.White,
+                            "Audio delay", color = Color(0xFF9FB0C9), fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                    list.forEach { track ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (kind == "audio") mpv?.setPropertyInt("aid", track.id.toInt())
-                                else mpv?.setPropertyInt("sid", track.id.toInt())
-                                trackDialog = null
-                            }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = track.selected, onClick = null)
-                            Text("  ${track.label}", color = Color.White)
+                        GlassPillButton("-0.1") {
+                            audioDelay = "%.1f".format(audioDelay - 0.1f).toFloatOrNull() ?: 0f
+                            mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "${"%.1f".format(audioDelay)}s", color = Color.White, fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        GlassPillButton("+0.1") {
+                            audioDelay = "%.1f".format(audioDelay + 0.1f).toFloatOrNull() ?: 0f
+                            mpv?.setPropertyDouble("audio-delay", audioDelay.toDouble())
                         }
                     }
+                    Spacer(Modifier.height(2.dp))
                 }
-            },
-            confirmButton = { TextButton(onClick = { trackDialog = null }) { Text("Close") } },
-        )
+                if (kind == "sub") {
+                    TrackRow(
+                        label = "Off",
+                        selected = list.none { it.selected } && subsVisible,
+                        onClick = { mpv?.setPropertyString("sid", "no"); trackDialog = null },
+                    )
+                }
+                if (list.isEmpty()) {
+                    Text(
+                        "No ${if (kind == "audio") "audio" else "subtitle"} tracks in this file.",
+                        color = Color(0xFF9FB0C9), fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                }
+                list.forEach { track ->
+                    TrackRow(
+                        label = track.label,
+                        selected = track.selected,
+                        onClick = {
+                            if (kind == "audio") mpv?.setPropertyInt("aid", track.id.toInt())
+                            else mpv?.setPropertyInt("sid", track.id.toInt())
+                            trackDialog = null
+                        },
+                    )
+                }
+            }
+        }
     }
 
     if (showSubMenu) {
-        AlertDialog(
-            onDismissRequest = { showSubMenu = false },
-            containerColor = Color(0xFF141A24),
-            title = { Text("Subtitles", color = Color.White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show subtitles", modifier = Modifier.weight(1f), color = Color.White)
-                        Switch(checked = subsVisible, onCheckedChange = {
-                            subsVisible = it
-                            mpv?.setPropertyString("sub-visibility", if (it) "yes" else "no")
-                        })
+        GlassDialog(title = "Subtitles", onDismiss = { showSubMenu = false }) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show subtitles", modifier = Modifier.weight(1f), color = Color.White, fontSize = 14.sp)
+                    Switch(checked = subsVisible, onCheckedChange = {
+                        subsVisible = it
+                        mpv?.setPropertyString("sub-visibility", if (it) "yes" else "no")
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Delay", color = Color(0xFF9FB0C9), fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPillButton("-0.1") {
+                        subDelay -= 0.1f; mpv?.setPropertyDouble("sub-delay", subDelay.toDouble())
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Delay ${"%.1f".format(subDelay)}s", modifier = Modifier.weight(1f), color = Color.White)
-                        OutlinedButton(onClick = {
-                            subDelay -= 0.1f; mpv?.setPropertyDouble("sub-delay", subDelay.toDouble())
-                        }) { Text("-0.1") }
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = {
-                            subDelay += 0.1f; mpv?.setPropertyDouble("sub-delay", subDelay.toDouble())
-                        }) { Text("+0.1") }
+                    Text(
+                        "${"%.1f".format(subDelay)}s", color = Color.White, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    GlassPillButton("+0.1") {
+                        subDelay += 0.1f; mpv?.setPropertyDouble("sub-delay", subDelay.toDouble())
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Size ${"%.1f".format(subScale)}×", modifier = Modifier.weight(1f), color = Color.White)
-                        OutlinedButton(onClick = {
-                            subScale = (subScale - 0.1f).coerceAtLeast(0.4f)
-                            mpv?.setPropertyDouble("sub-scale", subScale.toDouble())
-                        }) { Text("Smaller") }
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = {
-                            subScale = (subScale + 0.1f).coerceAtMost(2.5f)
-                            mpv?.setPropertyDouble("sub-scale", subScale.toDouble())
-                        }) { Text("Bigger") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Size", color = Color(0xFF9FB0C9), fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassPillButton("Smaller") {
+                        subScale = (subScale - 0.1f).coerceAtLeast(0.4f)
+                        mpv?.setPropertyDouble("sub-scale", subScale.toDouble())
                     }
-                    OutlinedButton(
-                        onClick = { loadTracks(); showSubMenu = false; trackDialog = "sub" },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Choose subtitle track") }
-                    Button(
-                        onClick = {
+                    Text(
+                        "${"%.1f".format(subScale)}×", color = Color.White, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    GlassPillButton("Bigger") {
+                        subScale = (subScale + 0.1f).coerceAtMost(2.5f)
+                        mpv?.setPropertyDouble("sub-scale", subScale.toDouble())
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x1FFFFFFF))
+                        .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                        .clickable { loadTracks(); showSubMenu = false; trackDialog = "sub" }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.List, contentDescription = null,
+                        tint = Color.White, modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("Choose subtitle track", color = Color.White, fontSize = 14.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable {
                             showSubMenu = false
                             showSubtitleDownload = true
                             subtitleSearching = true
@@ -787,84 +862,198 @@ fun PlayerScreen(
                                         "For movies, add an OpenSubtitles API key in Settings."
                                 }
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Download subtitles online") }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.CloudDownload, contentDescription = null,
+                        tint = Color.White, modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Download subtitles online", color = Color.White, fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
-            },
-            confirmButton = { TextButton(onClick = { showSubMenu = false }) { Text("Close") } },
-        )
+            }
+        }
     }
 
     if (showSubtitleDownload) {
-        Dialog(onDismissRequest = { showSubtitleDownload = false }) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF141A24)) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Online subtitles", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Language: ${store.subtitleLanguage.uppercase()} (change in Settings)",
-                        fontSize = 13.sp, color = Color(0xFF8FA1BC),
+        GlassDialog(title = "Online subtitles", onDismiss = { showSubtitleDownload = false }) {
+            Text(
+                "Language: ${store.subtitleLanguage.uppercase()} (change in Settings)",
+                fontSize = 12.sp, color = Color(0xFF9FB0C9),
+            )
+            Spacer(Modifier.height(10.dp))
+            when {
+                subtitleSearching -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    when {
-                        subtitleSearching -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                            Text("  Searching…", color = Color.White)
-                        }
-                        subtitleStatus != null && subtitleResults.isEmpty() ->
-                            Text(subtitleStatus!!, fontSize = 14.sp, color = Color.White)
-                        else -> LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-                            items(subtitleResults) { result ->
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        subtitleStatus = "Downloading…"
-                                        scope.launch {
-                                            val file = withContext(Dispatchers.IO) {
-                                                subtitleClient.download(
-                                                    result,
-                                                    File(context.filesDir, "subtitles"),
-                                                    item.displayTitle,
-                                                )
-                                            }
-                                            if (file != null) {
-                                                item.downloadedSubtitlePath = file.absolutePath
-                                                mpv?.command(arrayOf("sub-add", file.absolutePath, "select"))
-                                                subtitleStatus = "Subtitle loaded ✓"
-                                                showIndicator("Subtitles loaded")
-                                                delay(600)
-                                                showSubtitleDownload = false
-                                            } else {
-                                                subtitleStatus = if (result.provider == "OpenSubtitles") {
-                                                    "Download needs your OpenSubtitles API key in Settings."
-                                                } else "Download failed. Check connection and retry."
-                                            }
+                    Spacer(Modifier.width(10.dp))
+                    Text("Searching…", color = Color.White, fontSize = 14.sp)
+                }
+                subtitleStatus != null && subtitleResults.isEmpty() ->
+                    Text(subtitleStatus!!, fontSize = 14.sp, color = Color.White)
+                else -> LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(subtitleResults) { result ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x14FFFFFF))
+                                .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    subtitleStatus = "Downloading…"
+                                    scope.launch {
+                                        val file = withContext(Dispatchers.IO) {
+                                            subtitleClient.download(
+                                                result,
+                                                File(context.filesDir, "subtitles"),
+                                                item.displayTitle,
+                                            )
                                         }
-                                    }.padding(vertical = 10.dp)
-                                ) {
-                                    Text(result.label, fontSize = 14.sp, maxLines = 2, color = Color.White)
-                                    Text(
-                                        "${result.provider} · ${result.language} · ${result.downloads} downloads",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF8FA1BC),
-                                    )
+                                        if (file != null) {
+                                            item.downloadedSubtitlePath = file.absolutePath
+                                            mpv?.command(arrayOf("sub-add", file.absolutePath, "select"))
+                                            subtitleStatus = "Subtitle loaded ✓"
+                                            showIndicator("Subtitles loaded")
+                                            delay(600)
+                                            showSubtitleDownload = false
+                                        } else {
+                                            subtitleStatus = if (result.provider == "OpenSubtitles") {
+                                                "Download needs your OpenSubtitles API key in Settings."
+                                            } else "Download failed. Check connection and retry."
+                                        }
+                                    }
                                 }
-                                HorizontalDivider(color = Color(0x1FFFFFFF))
-                            }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                result.label, fontSize = 14.sp, maxLines = 2,
+                                color = Color.White, fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "${result.provider} · ${result.language} · ${result.downloads} downloads",
+                                fontSize = 12.sp, color = Color(0xFF8FA1BC),
+                            )
                         }
                     }
-                    subtitleStatus?.let {
-                        if (subtitleResults.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp)); Text(it, fontSize = 13.sp, color = Color.White)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        onClick = { showSubtitleDownload = false },
-                        modifier = Modifier.align(Alignment.End),
-                    ) { Text("Close") }
                 }
             }
+            subtitleStatus?.let {
+                if (subtitleResults.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, fontSize = 13.sp, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+/** Thick custom seek bar: tap to seek, drag to scrub. */
+@Composable
+private fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    onPreview: (Long?) -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    val fraction = if (dragging) dragFraction
+    else if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val accent = MaterialTheme.colorScheme.primary
+    BoxWithConstraints(
+        modifier = modifier.height(34.dp)
+            .pointerInput(durationMs) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (durationMs <= 0) return@awaitEachGesture
+                    dragging = true
+                    dragFraction = (down.position.x / size.width).coerceIn(0f, 1f)
+                    onPreview((dragFraction * durationMs).toLong())
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (change.positionChanged()) {
+                            change.consume()
+                            dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                            onPreview((dragFraction * durationMs).toLong())
+                        }
+                    }
+                    if (dragging) onSeek((dragFraction * durationMs).toLong())
+                    dragging = false
+                    onPreview(null)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val thumb = 16.dp
+        Box(
+            modifier = Modifier.fillMaxWidth().height(6.dp)
+                .clip(RoundedCornerShape(50)).background(Color(0x59FFFFFF))
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth(fraction).height(6.dp)
+                .clip(RoundedCornerShape(50)).background(accent)
+        )
+        Box(
+            modifier = Modifier.offset(x = (maxWidth - thumb) * fraction).size(thumb)
+                .clip(CircleShape).background(accent)
+                .border(2.dp, Color.White, CircleShape)
+        )
+    }
+}
+
+@Composable
+private fun RowScope.PlayerToolButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }.padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = Color(0xFFB9C4D4), fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) accent.copy(alpha = 0.20f) else Color(0x14FFFFFF))
+            .border(1.dp, if (selected) accent else Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                Icons.Default.Check, contentDescription = "Selected",
+                tint = accent, modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
