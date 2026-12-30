@@ -313,6 +313,7 @@ fun SettingsScreen(
     var showRatings by remember { mutableStateOf(controller.store.showRatings) }
     var navLabels by remember { mutableStateOf(controller.store.navLabels) }
     var posterScale by remember { mutableFloatStateOf(controller.store.posterScale) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
@@ -629,6 +630,47 @@ fun SettingsScreen(
             }
         }
         item {
+            SettingsCard(title = "Updates") {
+                Text(
+                    "Installed version: v${controller.currentVersion()}",
+                    color = Color(0xFFD6DEEA), fontSize = 14.sp,
+                )
+                controller.update?.let { upd ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "New version available: ${upd.version}",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                controller.updateError?.let { err ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(err, color = Color(0xFF8FA1BC), fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            showUpdateDialog = true
+                            controller.checkForUpdate(silent = false)
+                        },
+                        enabled = !controller.updateChecking && !controller.updateDownloading,
+                    ) {
+                        Text(if (controller.updateChecking) "Checking…" else "Check for updates")
+                    }
+                    if (controller.update != null) {
+                        OutlinedButton(onClick = { showUpdateDialog = true }) { Text("Update now") }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Updates download and install inside the app. " +
+                        "The app also checks quietly when it opens.",
+                    color = Color(0xFF8FA1BC), fontSize = 12.sp,
+                )
+            }
+        }
+        item {
             SettingsCard(title = "Storage & about") {
                 OutlinedButton(onClick = {
                     PosterCache.clearDisk(context)
@@ -639,13 +681,17 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.2-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.3-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
             }
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    if (showUpdateDialog) {
+        UpdateDialog(controller = controller, onDismiss = { showUpdateDialog = false })
     }
 }
 
