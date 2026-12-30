@@ -626,7 +626,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.0-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.1-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )

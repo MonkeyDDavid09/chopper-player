@@ -3,7 +3,7 @@
 A native Android local video player with a poster-wall library — VidHub-style
 browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.2.0-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.1-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -40,7 +40,8 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   [libmpv-android](https://github.com/midasvo/libmpv-android)): MKV, MP4, AVI,
   MOV, WebM, TS, WMV, ISO and more; HEVC 10-bit, HDR tone-mapping, DTS/TrueHD
   downmix, styled ASS subtitles with embedded fonts, chapters, multiple
-  audio/subtitle tracks.
+  audio/subtitle tracks. Subtitles use the Roboto font so words do not run
+  together on phones with unusual system fonts.
 - **Player features:** swipe seek, swipe volume/brightness, double-tap seek,
   long-press 2×, speed control, audio/subtitle track picker, audio delay,
   subtitle delay and size adjustment, aspect ratio, screen lock,
