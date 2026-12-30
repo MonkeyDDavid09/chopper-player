@@ -1,6 +1,7 @@
 package com.chopper.player.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,94 +53,77 @@ fun DetailScreen(
         if (seasons.isEmpty()) group.sortedEpisodes
         else group.sortedEpisodes.filter { it.season == activeSeason }
     }
+    val allWatched = group.items.all { it.watched }
+    val toggleAllWatched: () -> Unit = {
+        group.items.forEach { it.watched = !allWatched }
+        controller.save(); controller.bump()
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            Box(modifier = Modifier.fillMaxWidth().height(400.dp)) {
-                PosterImage(
-                    url = group.backdropUrl ?: group.posterUrl, title = group.title,
-                    modifier = Modifier.fillMaxSize(), maxWidth = 1200,
-                )
-                Box(
-                    modifier = Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(Color(0x22000000), Color(0x66000000), Color(0xF20B0E14)),
-                            startY = 0f, endY = 1000f,
+            if (!group.backdropUrl.isNullOrBlank()) {
+                // Wide 16:9 backdrop in a 16:9 box: it fits the box, so nothing is cropped away.
+                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                    PosterImage(
+                        url = group.backdropUrl, title = group.title,
+                        modifier = Modifier.fillMaxSize(), maxWidth = 1200,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                listOf(Color(0x33000000), Color(0x55000000), Color(0xF20B0E14)),
+                                startY = 0f, endY = 800f,
+                            )
                         )
                     )
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassIconButton(
-                        onClick = onBack,
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                    DetailHeaderButtons(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        onBack = onBack,
+                        onFix = { fixItem = playTarget },
+                        onToggleWatched = toggleAllWatched,
+                        allWatched = allWatched,
                     )
-                    Spacer(Modifier.weight(1f))
-                    GlassIconButton(
-                        onClick = { fixItem = playTarget },
-                        icon = Icons.Default.Build,
-                        contentDescription = "Fix match",
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    GlassIconButton(
-                        onClick = {
-                            val allWatched = group.items.all { it.watched }
-                            group.items.forEach { it.watched = !allWatched }
-                            controller.save(); controller.bump()
-                        },
-                        icon = if (group.items.all { it.watched }) Icons.Default.CheckCircle
-                        else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = "Toggle watched",
-                    )
-                }
-                Column(
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Text(
-                        group.title, color = Color.White, fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (group.rating != null) {
-                            Icon(
-                                Icons.Default.Star, contentDescription = null,
-                                tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                " %.1f".format(group.rating), color = Color.White,
-                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            )
-                            Text("  |  ", color = Color(0xFF8FA1BC), fontSize = 13.sp)
-                        }
-                        Text(
-                            listOfNotNull(
-                                group.year?.toString(),
-                                first.type.name.lowercase().replaceFirstChar { it.uppercase() },
-                                first.runtimeMin?.let { "${it}m" },
-                            ).joinToString(" | "),
-                            color = Color(0xFFD6DEEA), fontSize = 13.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        DetailMeta(group = group, first = first)
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        listOfNotNull(
-                            if (group.isShow) {
-                                "${group.episodeCount} Episodes" +
-                                    (if (group.watchedCount > 0) " · ${group.watchedCount} watched" else "")
-                            } else null,
-                            first.parsed.quality,
-                            formatSize(first.sizeBytes).ifBlank { null },
-                            first.matchSource?.let { "via $it" },
-                        ).joinToString(" | "),
-                        color = Color(0xFF9FB0C9), fontSize = 12.sp, maxLines = 2,
+                }
+            } else {
+                // No wide backdrop: show the poster at its true shape beside the text, never cropped.
+                Column(
+                    modifier = Modifier.fillMaxWidth().background(
+                        Brush.verticalGradient(listOf(Color(0xFF1A2540), Color(0xFF0B0E14)))
                     )
+                ) {
+                    DetailHeaderButtons(
+                        onBack = onBack,
+                        onFix = { fixItem = playTarget },
+                        onToggleWatched = toggleAllWatched,
+                        allWatched = allWatched,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Box(
+                            modifier = Modifier.width(128.dp).aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+                        ) {
+                            PosterImage(
+                                url = group.posterUrl, title = group.title,
+                                modifier = Modifier.fillMaxSize(), maxWidth = 500,
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f).padding(bottom = 4.dp)) {
+                            DetailMeta(group = group, first = first)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -314,6 +299,85 @@ fun DetailScreen(
             controller = controller,
             item = item,
             onDismiss = { fixItem = null },
+        )
+    }
+}
+
+@Composable
+private fun DetailHeaderButtons(
+    onBack: () -> Unit,
+    onFix: () -> Unit,
+    onToggleWatched: () -> Unit,
+    allWatched: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlassIconButton(
+            onClick = onBack,
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "Back",
+        )
+        Spacer(Modifier.weight(1f))
+        GlassIconButton(
+            onClick = onFix,
+            icon = Icons.Default.Build,
+            contentDescription = "Fix match",
+        )
+        Spacer(Modifier.width(8.dp))
+        GlassIconButton(
+            onClick = onToggleWatched,
+            icon = if (allWatched) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            contentDescription = "Toggle watched",
+        )
+    }
+}
+
+@Composable
+private fun DetailMeta(group: MediaGroup, first: MediaItem) {
+    Text(
+        group.title, color = Color.White, fontSize = 26.sp,
+        fontWeight = FontWeight.Bold, maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (group.rating != null) {
+            Icon(
+                Icons.Default.Star, contentDescription = null,
+                tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp),
+            )
+            Text(
+                " %.1f".format(group.rating), color = Color.White,
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            )
+            Text("  |  ", color = Color(0xFF8FA1BC), fontSize = 13.sp)
+        }
+        Text(
+            listOfNotNull(
+                group.year?.toString(),
+                first.type.name.lowercase().replaceFirstChar { it.uppercase() },
+                first.runtimeMin?.let { "${it}m" },
+            ).joinToString(" | "),
+            color = Color(0xFFD6DEEA), fontSize = 13.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (group.isShow || first.parsed.quality != null) {
+        Spacer(Modifier.height(5.dp))
+        Text(
+            listOfNotNull(
+                if (group.isShow) {
+                    "${group.episodeCount} Episodes" +
+                        (if (group.watchedCount > 0) " · ${group.watchedCount} watched" else "")
+                } else null,
+                first.parsed.quality,
+                formatSize(first.sizeBytes).ifBlank { null },
+                first.matchSource?.let { "via $it" },
+            ).joinToString(" | "),
+            color = Color(0xFF9FB0C9), fontSize = 12.sp, maxLines = 2,
         )
     }
 }
@@ -515,12 +579,23 @@ fun FixMatchDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color(0xFF141A24),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xF2151B26),
+            border = androidx.compose.foundation.BorderStroke(1.dp, GlassBorder),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("Fix match", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Fix match", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White, modifier = Modifier.weight(1f),
+                    )
+                    GlassIconButton(
+                        onClick = onDismiss, icon = Icons.Default.Close,
+                        contentDescription = "Close", size = 34.dp, iconSize = 18.dp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 Spacer(Modifier.height(4.dp))
                 Text(
                     item.fileName, fontSize = 12.sp,
