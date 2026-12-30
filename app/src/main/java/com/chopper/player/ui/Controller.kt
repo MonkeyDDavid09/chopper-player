@@ -45,17 +45,21 @@ class LibraryController(context: Context) {
     }
 
     fun refresh(scope: CoroutineScope, forceRescrape: Boolean = false) {
-        val folder = store.folderUri ?: run {
+        val folders = store.folders()
+        if (folders.isEmpty()) {
             status = "Pick your videos folder first."
             return
         }
         if (busy) return
         busy = true
-        status = "Scanning folder…"
+        status = if (folders.size > 1) "Scanning ${folders.size} folders…" else "Scanning folder…"
         scope.launch {
             try {
                 val merged = withContext(Dispatchers.IO) {
-                    val scanned = Scanner.scan(appContext, Uri.parse(folder))
+                    val scanned = folders.flatMap { folder ->
+                        runCatching { Scanner.scan(appContext, Uri.parse(folder.uri)) }
+                            .getOrDefault(emptyList())
+                    }
                     Scanner.merge(items, scanned)
                 }
                 items = merged
@@ -90,10 +94,29 @@ class LibraryController(context: Context) {
                 android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
-        store.folderUri = uri.toString()
-        store.folderLabel = Uri.decode(uri.lastPathSegment ?: "Videos folder")
+        val label = Uri.decode(uri.lastPathSegment ?: "Videos folder")
             .substringAfterLast(':').ifBlank { "Videos folder" }
+        store.addFolder(uri.toString(), label)
         refresh(scope)
+    }
+
+    fun removeFolder(scope: CoroutineScope, uri: String) {
+        store.removeFolder(uri)
+        runCatching {
+            appContext.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uri),
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        val remaining = store.folders().map { it.uri }
+        items = items.filter { item -> remaining.any { item.id.startsWith(it) } }
+        bump()
+        if (remaining.isEmpty()) {
+            save()
+            status = "Folder removed."
+        } else {
+            refresh(scope)
+        }
     }
 
     fun updateProgress(item: MediaItem, progressMs: Long, durationMs: Long, watched: Boolean) {
