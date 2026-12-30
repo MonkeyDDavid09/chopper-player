@@ -1,6 +1,7 @@
 package com.chopper.player.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -48,6 +49,7 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
     var searchQuery by remember { mutableStateOf("") }
     var showEditHome by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(externalItem?.id) {
         if (externalItem != null) externalPlaying = externalItem
@@ -55,6 +57,8 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
     LaunchedEffect(Unit) {
         controller.loadCached()
         if (controller.store.folderUri != null) controller.refresh(scope)
+        // Quiet update check when the app opens.
+        controller.checkForUpdate(silent = true)
     }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -160,6 +164,7 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
                         onPlay = { playingId = it.id },
                         onPickFolder = { folderPicker.launch(null) },
                         onEditHome = { showEditHome = true },
+                        onOpenUpdate = { showUpdateDialog = true },
                     )
                     tab == Tab.FOLDERS -> FoldersScreen(
                         controller = controller,
@@ -173,6 +178,24 @@ fun ChopperRoot(controller: LibraryController, inPip: Boolean, externalItem: Med
                         onLicenses = { showLicenses = true },
                         onEditHome = { showEditHome = true },
                     )
+                }
+
+                // Android back gesture steps back inside the app instead of closing it.
+                BackHandler(enabled = showLicenses) { showLicenses = false }
+                BackHandler(enabled = !showLicenses && showEditHome) { showEditHome = false }
+                BackHandler(enabled = !showLicenses && !showEditHome && selectedGroup != null) {
+                    selectedGroupKey = null
+                }
+                BackHandler(
+                    enabled = !showLicenses && !showEditHome && selectedGroup == null &&
+                        tab != Tab.HOME
+                ) {
+                    tab = Tab.HOME
+                    searchQuery = ""
+                }
+
+                if (showUpdateDialog) {
+                    UpdateDialog(controller = controller, onDismiss = { showUpdateDialog = false })
                 }
 
                 // Status toast
@@ -219,6 +242,7 @@ fun HomeScreen(
     onPlay: (MediaItem) -> Unit,
     onPickFolder: () -> Unit,
     onEditHome: () -> Unit,
+    onOpenUpdate: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var searchOpen by remember { mutableStateOf(false) }
@@ -291,6 +315,17 @@ fun HomeScreen(
                     ),
                 )
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+
+        controller.update?.let { upd ->
+            item {
+                UpdateBanner(
+                    version = upd.version,
+                    onClick = onOpenUpdate,
+                    onDismiss = { controller.dismissUpdate() },
+                )
+                Spacer(Modifier.height(6.dp))
             }
         }
 
@@ -489,7 +524,7 @@ fun PosterCard(
         Spacer(Modifier.height(6.dp))
         Text(
             group.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Text(
             listOfNotNull(
