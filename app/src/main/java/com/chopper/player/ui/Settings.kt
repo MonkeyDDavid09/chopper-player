@@ -26,9 +26,65 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color(0xFFD6DEEA), fontSize = 14.sp)
+            if (subtitle != null) Text(subtitle, color = Color(0xFF8FA1BC), fontSize = 12.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun OptionRow(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Text(title, color = Color(0xFFD6DEEA), fontSize = 14.sp)
+    Spacer(Modifier.height(8.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(options) { (value, label) ->
+            FilterChip(
+                selected = selected == value,
+                onClick = { onSelect(value) },
+                label = { Text(label) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SliderRow(
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    label: String,
+    onChange: (Float) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color(0xFFD6DEEA), fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(label, color = Color(0xFF8FA1BC), fontSize = 13.sp)
+    }
+    Slider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
 fun EditHomeScreen(controller: LibraryController, onBack: () -> Unit) {
     var sections by remember { mutableStateOf(controller.store.homeSections()) }
     var posterScale by remember { mutableFloatStateOf(controller.store.posterScale) }
+    var showHero by remember { mutableStateOf(controller.store.showHero) }
+    var showRatings by remember { mutableStateOf(controller.store.showRatings) }
 
     fun persist() {
         controller.store.saveHomeSections(sections)
@@ -55,6 +111,32 @@ fun EditHomeScreen(controller: LibraryController, onBack: () -> Unit) {
                 color = Color(0xFF9FB0C9), fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp), color = Color(0xFF141B28),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    ToggleRow(
+                        title = "Show featured banner",
+                        subtitle = "Large Continue Watching / recent card at the top of Home",
+                        checked = showHero,
+                    ) { checked ->
+                        showHero = checked
+                        controller.store.showHero = checked
+                        controller.bump()
+                    }
+                    ToggleRow(
+                        title = "Show ratings on posters",
+                        subtitle = "Show the ★ score under each poster",
+                        checked = showRatings,
+                    ) { checked ->
+                        showRatings = checked
+                        controller.store.showRatings = checked
+                        controller.bump()
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
         }
         itemsIndexed(sections, key = { _, s -> s.id }) { index, section ->
@@ -205,10 +287,28 @@ fun SettingsScreen(
     controller: LibraryController,
     onPickFolder: () -> Unit,
     onLicenses: () -> Unit,
+    onEditHome: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var subLang by remember { mutableStateOf(controller.store.subtitleLanguage) }
+    var audioLang by remember { mutableStateOf(controller.store.audioLanguage) }
+    var audioDelay by remember { mutableFloatStateOf(controller.store.audioDelay) }
+    var volume by remember { mutableIntStateOf(controller.store.defaultVolume) }
+    var hwdec by remember { mutableStateOf(controller.store.hwdec) }
+    var defaultAspect by remember { mutableIntStateOf(controller.store.defaultAspect) }
+    var deband by remember { mutableStateOf(controller.store.deband) }
+    var subScale by remember { mutableFloatStateOf(controller.store.subScale) }
+    var subDelay by remember { mutableFloatStateOf(controller.store.subDelay) }
+    var subVisible by remember { mutableStateOf(controller.store.subVisible) }
+    var defaultSpeed by remember { mutableFloatStateOf(controller.store.defaultSpeed) }
+    var seekStep by remember { mutableIntStateOf(controller.store.seekStepSec) }
+    var autoplayNext by remember { mutableStateOf(controller.store.autoplayNext) }
+    var keepScreenOn by remember { mutableStateOf(controller.store.keepScreenOn) }
+    var showHero by remember { mutableStateOf(controller.store.showHero) }
+    var showRatings by remember { mutableStateOf(controller.store.showRatings) }
+    var navLabels by remember { mutableStateOf(controller.store.navLabels) }
+    var posterScale by remember { mutableFloatStateOf(controller.store.posterScale) }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
@@ -219,14 +319,15 @@ fun SettingsScreen(
         }
         item {
             SettingsCard(title = "Library") {
+                val folders = controller.store.folders()
                 Text(
-                    "Folder: ${controller.store.folderLabel ?: "none picked"} · " +
-                        "${controller.items.size} videos",
+                    "Folders: ${folders.size} · ${controller.items.size} videos\n" +
+                        folders.joinToString("\n") { "• ${it.label}" }.ifBlank { "No folder picked yet" },
                     color = Color(0xFFD6DEEA), fontSize = 14.sp,
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onPickFolder) { Text("Pick folder") }
+                    Button(onClick = onPickFolder) { Text("Add folder") }
                     OutlinedButton(
                         onClick = { controller.refresh(scope) },
                         enabled = controller.store.folderUri != null && !controller.busy,
@@ -287,6 +388,81 @@ fun SettingsScreen(
             }
         }
         item {
+            SettingsCard(title = "Audio") {
+                OptionRow(
+                    title = "Preferred audio language",
+                    options = listOf(
+                        "auto" to "Auto", "en" to "English", "hi" to "Hindi",
+                        "ja" to "Japanese", "ko" to "Korean", "ta" to "Tamil",
+                        "te" to "Telugu", "es" to "Spanish", "fr" to "French",
+                    ),
+                    selected = audioLang,
+                ) { value ->
+                    audioLang = value
+                    controller.store.audioLanguage = value
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Default volume", color = Color(0xFFD6DEEA), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text("$volume%", color = Color(0xFF8FA1BC), fontSize = 13.sp)
+                }
+                Slider(
+                    value = volume.toFloat(),
+                    onValueChange = {
+                        volume = it.toInt()
+                        controller.store.defaultVolume = volume
+                    },
+                    valueRange = 20f..100f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SliderRow(
+                    title = "Audio delay",
+                    value = audioDelay,
+                    range = -2f..2f,
+                    label = "%.1fs".format(audioDelay),
+                ) {
+                    audioDelay = "%.1f".format(it).toFloatOrNull() ?: 0f
+                    controller.store.audioDelay = audioDelay
+                }
+                Text(
+                    "Applied when a video starts. Audio delay can also be changed live from the audio track menu.",
+                    color = Color(0xFF8FA1BC), fontSize = 12.sp,
+                )
+            }
+        }
+        item {
+            SettingsCard(title = "Video") {
+                ToggleRow(
+                    title = "Hardware decoding",
+                    subtitle = "Use the device chip for smooth playback. Turn off if videos show glitches.",
+                    checked = hwdec,
+                ) { checked ->
+                    hwdec = checked
+                    controller.store.hwdec = checked
+                }
+                Spacer(Modifier.height(8.dp))
+                OptionRow(
+                    title = "Default aspect ratio",
+                    options = listOf(
+                        "0" to "Auto", "1" to "16:9", "2" to "4:3", "3" to "21:9", "4" to "Fill",
+                    ),
+                    selected = defaultAspect.toString(),
+                ) { value ->
+                    defaultAspect = value.toIntOrNull() ?: 0
+                    controller.store.defaultAspect = defaultAspect
+                }
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Deband (smooth gradients)",
+                    subtitle = "Reduces colour banding. Uses a little more battery.",
+                    checked = deband,
+                ) { checked ->
+                    deband = checked
+                    controller.store.deband = checked
+                }
+            }
+        }
+        item {
             SettingsCard(title = "Subtitles") {
                 Text("Preferred download language", color = Color(0xFFD6DEEA), fontSize = 14.sp)
                 Spacer(Modifier.height(8.dp))
@@ -301,6 +477,98 @@ fun SettingsScreen(
                             label = { Text(label) },
                         )
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                ToggleRow(
+                    title = "Show subtitles by default",
+                    checked = subVisible,
+                ) { checked ->
+                    subVisible = checked
+                    controller.store.subVisible = checked
+                }
+                SliderRow(
+                    title = "Subtitle size",
+                    value = subScale,
+                    range = 0.6f..2.2f,
+                    label = "%.1f×".format(subScale),
+                ) {
+                    subScale = "%.1f".format(it).toFloatOrNull() ?: 1f
+                    controller.store.subScale = subScale
+                }
+                SliderRow(
+                    title = "Subtitle delay",
+                    value = subDelay,
+                    range = -3f..3f,
+                    label = "%.1fs".format(subDelay),
+                ) {
+                    subDelay = "%.1f".format(it).toFloatOrNull() ?: 0f
+                    controller.store.subDelay = subDelay
+                }
+            }
+        }
+        item {
+            SettingsCard(title = "Player") {
+                OptionRow(
+                    title = "Default playback speed",
+                    options = listOf(
+                        "0.5" to "0.5×", "0.75" to "0.75×", "1.0" to "1×",
+                        "1.25" to "1.25×", "1.5" to "1.5×", "2.0" to "2×",
+                    ),
+                    selected = defaultSpeed.toString(),
+                ) { value ->
+                    defaultSpeed = value.toFloatOrNull() ?: 1f
+                    controller.store.defaultSpeed = defaultSpeed
+                }
+                Spacer(Modifier.height(14.dp))
+                OptionRow(
+                    title = "Seek step (double-tap and buttons)",
+                    options = listOf("5" to "5s", "10" to "10s", "15" to "15s", "30" to "30s"),
+                    selected = seekStep.toString(),
+                ) { value ->
+                    seekStep = value.toIntOrNull() ?: 10
+                    controller.store.seekStepSec = seekStep
+                }
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Autoplay next episode",
+                    subtitle = "Start the next episode when one finishes",
+                    checked = autoplayNext,
+                ) { checked ->
+                    autoplayNext = checked
+                    controller.store.autoplayNext = checked
+                }
+                ToggleRow(
+                    title = "Keep screen on while playing",
+                    checked = keepScreenOn,
+                ) { checked ->
+                    keepScreenOn = checked
+                    controller.store.keepScreenOn = checked
+                }
+            }
+        }
+        item {
+            SettingsCard(title = "Home & customisation") {
+                ToggleRow(
+                    title = "Show featured banner",
+                    subtitle = "Large Continue Watching / recent card at the top of Home",
+                    checked = showHero,
+                ) { checked ->
+                    showHero = checked
+                    controller.store.showHero = checked
+                    controller.bump()
+                }
+                ToggleRow(
+                    title = "Show ratings on posters",
+                    checked = showRatings,
+                ) { checked ->
+                    showRatings = checked
+                    controller.store.showRatings = checked
+                    controller.bump()
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = onEditHome) {
+                    Icon(Icons.Default.Tune, contentDescription = null)
+                    Text("  Edit home sections")
                 }
             }
         }
@@ -325,6 +593,26 @@ fun SettingsScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                SliderRow(
+                    title = "Poster size",
+                    value = posterScale,
+                    range = 0.75f..1.4f,
+                    label = "%.2f×".format(posterScale),
+                ) {
+                    posterScale = it
+                    controller.store.posterScale = it
+                    controller.bump()
+                }
+                ToggleRow(
+                    title = "Show bottom bar labels",
+                    subtitle = "Show text under Home, Folders and Settings icons",
+                    checked = navLabels,
+                ) { checked ->
+                    navLabels = checked
+                    controller.store.navLabels = checked
+                    controller.bump()
+                }
             }
         }
         item {
@@ -338,7 +626,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.1.0-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.0-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
