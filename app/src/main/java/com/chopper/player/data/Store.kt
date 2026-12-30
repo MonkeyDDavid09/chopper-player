@@ -45,7 +45,10 @@ class SecretStore(context: Context) {
     fun get(name: String): String {
         val blob = prefs.getString(name, null) ?: return ""
         return runCatching {
-            val (ivB64, dataB64) = blob.split(":", limit = 2)
+            val parts = blob.split(":")
+            if (parts.size != 2) return@runCatching ""
+            val ivB64 = parts[0]
+            val dataB64 = parts[1]
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
                 Cipher.DECRYPT_MODE, key(),
@@ -159,8 +162,11 @@ class Store(context: Context) {
         get() = bool("autoplay_next", true)
         set(v) = putBool("autoplay_next", v)
     var keepScreenOn: Boolean
-        get() = bool("keep_screen_on", true)
+        get() = bool("keep_screen_on", false)
         set(v) = putBool("keep_screen_on", v)
+    var doubleTapPlayPause: Boolean
+        get() = bool("double_tap_play_pause", true)
+        set(v) = putBool("double_tap_play_pause", v)
 
     // Home / customisation settings
     var showHero: Boolean
