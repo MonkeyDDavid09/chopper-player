@@ -2,7 +2,10 @@ package com.chopper.player.ui
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +32,79 @@ class LibraryController(context: Context) {
         private set
     var accent by mutableStateOf(store.accentName)
         private set
+
+    // In-app update state
+    var update by mutableStateOf<AppUpdate?>(null)
+        private set
+    var updateChecking by mutableStateOf(false)
+        private set
+    var updateError by mutableStateOf<String?>(null)
+        private set
+    var updateDownloading by mutableStateOf(false)
+        private set
+    var updateProgress by mutableFloatStateOf(0f)
+        private set
+    var updateApkPath by mutableStateOf<String?>(null)
+        private set
+    var updateInstallLaunched by mutableStateOf(false)
+        private set
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun currentVersion(): String = Updater.currentVersion(appContext)
+
+    /** Checks GitHub Releases. [silent] hides the "already latest" / error text. */
+    fun checkForUpdate(silent: Boolean = false) {
+        if (updateChecking || updateDownloading) return
+        updateChecking = true
+        updateError = null
+        Thread {
+            val found = runCatching { Updater.checkForUpdate(currentVersion()) }.getOrNull()
+            mainHandler.post {
+                updateChecking = false
+                if (found != null) {
+                    update = found
+                    updateApkPath = null
+                    updateProgress = 0f
+                    updateInstallLaunched = false
+                } else if (!silent) {
+                    updateError = "You already have the latest version (v${currentVersion()})."
+                }
+            }
+        }.start()
+    }
+
+    fun dismissUpdate() {
+        update = null
+        updateError = null
+    }
+
+    fun markInstallLaunched() { updateInstallLaunched = true }
+
+    /** Downloads the available update APK with progress. */
+    fun downloadUpdate() {
+        val target = update ?: return
+        if (updateDownloading) return
+        updateDownloading = true
+        updateProgress = 0f
+        updateError = null
+        updateInstallLaunched = false
+        Thread {
+            val file = runCatching {
+                Updater.downloadApk(appContext, target) { p ->
+                    mainHandler.post { updateProgress = p }
+                }
+            }.getOrNull()
+            mainHandler.post {
+                updateDownloading = false
+                if (file != null) {
+                    updateProgress = 1f
+                    updateApkPath = file.absolutePath
+                } else {
+                    updateError = "Download failed. Check your connection and try again."
+                }
+            }
+        }.start()
+    }
 
     fun bump() { version++ }
     fun updateAccent(name: String) { accent = name; store.accentName = name }
