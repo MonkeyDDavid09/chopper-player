@@ -59,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -120,6 +121,10 @@ fun PlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(store.defaultSpeed) }
+    var boostSpeed by remember { mutableIntStateOf(0) } // 0 = normal, 2/3/4 = hold-to-boost
+    val speedOptions = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
+    fun speedLabel(s: Float): String =
+        "${if (s == s.toInt().toFloat()) s.toInt().toString() else s.toString()}×"
     var indicator by remember { mutableStateOf<String?>(null) }
     var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var showSpeed by remember { mutableStateOf(false) }
@@ -376,10 +381,10 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .pointerInput(locked) {
-                        detectTapGestures(
-                            onTap = { controlsVisible = !controlsVisible },
-                            onDoubleTap = { offset ->
-                                if (!locked) {
+                        if (!locked) {
+                            detectTapGestures(
+                                onTap = { controlsVisible = !controlsVisible },
+                                onDoubleTap = { offset ->
                                     if (store.doubleTapPlayPause) {
                                         val willPause = !paused
                                         togglePause()
@@ -389,18 +394,60 @@ fun PlayerScreen(
                                     } else {
                                         seekTo(positionMs + seekStepMs); showIndicator("+${seekStepMs / 1000}s")
                                     }
+                                },
+                            )
+                        }
+                    }
+                    // Hold = 2× speed. Keep holding and swipe right = 3×, further right = 4×.
+                    // Releasing goes back to the chosen speed.
+                    .pointerInput(locked, speed) {
+                        if (locked) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val longPressed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                var held = true
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed ||
+                                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                                    ) {
+                                        held = false
+                                        break
+                                    }
                                 }
-                            },
-                            onLongPress = {
-                                if (!locked) {
-                                    mpv?.setPropertyDouble("speed", 2.0); showIndicator("2×")
+                                held
+                            } ?: false
+                            if (!longPressed) return@awaitEachGesture
+                            val inst = mpv
+                            val originX = down.position.x
+                            boostSpeed = 2
+                            inst?.setPropertyDouble("speed", 2.0)
+                            showIndicator("2× · swipe right for 4×")
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) { change.consume(); break }
+                                    change.consume()
+                                    val dx = change.position.x - originX
+                                    val target = when {
+                                        dx > size.width * 0.45f -> 4
+                                        dx > size.width * 0.20f -> 3
+                                        else -> 2
+                                    }
+                                    if (target != boostSpeed) {
+                                        boostSpeed = target
+                                        inst?.setPropertyDouble("speed", target.toDouble())
+                                        showIndicator("$target×")
+                                    }
                                 }
-                            },
-                            onPress = {
-                                tryAwaitRelease()
-                                if (!locked) mpv?.setPropertyDouble("speed", speed.toDouble())
-                            },
-                        )
+                            } finally {
+                                boostSpeed = 0
+                                inst?.setPropertyDouble("speed", speed.toDouble())
+                                showIndicator(speedLabel(speed))
+                            }
+                        }
                     }
                     .pointerInput(locked, durationMs) {
                         var startX = 0f; var startY = 0f
@@ -421,7 +468,7 @@ fun PlayerScreen(
                                 startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                             },
                             onDrag = { change, dragAmount ->
-                                if (locked) return@detectDragGestures
+                                if (locked || boostSpeed > 0) return@detectDragGestures
                                 change.consume()
                                 totalX += dragAmount.x; totalY += dragAmount.y
                                 if (horizontal == null && (abs(totalX) > 24 || abs(totalY) > 24)) {
@@ -454,7 +501,7 @@ fun PlayerScreen(
                                 }
                             },
                             onDragEnd = {
-                                if (!locked && horizontal == true) {
+                                if (!locked && boostSpeed == 0 && horizontal == true) {
                                     seekPreviewMs?.let { seekTo(it) }
                                 }
                                 seekPreviewMs = null
@@ -614,7 +661,7 @@ fun PlayerScreen(
                         }
                         item {
                             PlayerTextButton(
-                                text = "${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed}×",
+                                text = speedLabel(speed),
                                 contentDescription = "Playback speed",
                             ) { showSpeed = true }
                         }
@@ -692,43 +739,50 @@ fun PlayerScreen(
     }
 
     if (showSpeed) {
+        val accent = MaterialTheme.colorScheme.primary
         GlassDialog(title = "Playback speed", onDismiss = { showSpeed = false }) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
-                    val selected = speed == s
-                    val accent = MaterialTheme.colorScheme.primary
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                speedOptions.chunked(3).forEach { rowSpeeds ->
                     Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) accent.copy(alpha = 0.20f) else Color(0x14FFFFFF))
-                            .border(
-                                1.dp,
-                                if (selected) accent else Color(0x1FFFFFFF),
-                                RoundedCornerShape(14.dp),
-                            )
-                            .clickable {
-                                speed = s
-                                mpv?.setPropertyDouble("speed", s.toDouble())
-                                showSpeed = false
-                            }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            "${if (s == s.toInt().toFloat()) s.toInt().toString() else s}×",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (selected) {
-                            Icon(
-                                Icons.Default.Check, contentDescription = "Selected",
-                                tint = accent, modifier = Modifier.size(18.dp),
-                            )
+                        rowSpeeds.forEach { s ->
+                            val selected = speed == s
+                            Box(
+                                modifier = Modifier.weight(1f).height(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (selected) accent.copy(alpha = 0.20f) else Color(0x14FFFFFF)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) accent else Color(0x1FFFFFFF),
+                                        RoundedCornerShape(14.dp),
+                                    )
+                                    .clickable {
+                                        speed = s
+                                        mpv?.setPropertyDouble("speed", s.toDouble())
+                                        showSpeed = false
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    speedLabel(s),
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
                         }
+                        repeat(3 - rowSpeeds.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Hold the video for 2×. Keep holding and swipe right for 3× or 4×.",
+                    color = Color(0xFF9FB0C9), fontSize = 12.sp,
+                )
             }
         }
     }
