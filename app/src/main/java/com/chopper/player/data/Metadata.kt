@@ -278,6 +278,83 @@ class MetadataClient(private val store: Store) {
         }.getOrDefault(emptyList())
     }
 
+    /** Cast and crew names for a matched title. Returns (cast, crew). */
+    fun fetchCast(source: String, id: String, type: MediaType): Pair<List<String>, List<String>> =
+        runCatching {
+            when (source) {
+                "TVMaze" -> fetchTvMazeCast(id) to emptyList()
+                "TMDB" -> fetchTmdbCredits(id, type == MediaType.MOVIE)
+                "AniList" -> fetchAniListCast(id) to emptyList()
+                else -> emptyList<String>() to emptyList()
+            }
+        }.getOrDefault(emptyList<String>() to emptyList())
+
+    private fun fetchTvMazeCast(id: String): List<String> {
+        val body = Http.get("https://api.tvmaze.com/shows/$id/cast") ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(body)
+            (0 until minOf(arr.length(), 12)).mapNotNull { i ->
+                val o = arr.getJSONObject(i)
+                val person = o.optJSONObject("person")?.optString("name")?.ifBlank { null }
+                    ?: return@mapNotNull null
+                val character = o.optJSONObject("character")?.optString("name")?.ifBlank { null }
+                if (character != null) "$person as $character" else person
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun fetchTmdbCredits(id: String, movie: Boolean): Pair<List<String>, List<String>> {
+        val key = tmdbKey()
+        if (key.isBlank()) return emptyList<String>() to emptyList()
+        val kind = if (movie) "movie" else "tv"
+        val body = Http.get(
+            "https://api.themoviedb.org/3/$kind/$id/credits",
+            mapOf("Authorization" to "Bearer $key"),
+        ) ?: return emptyList<String>() to emptyList()
+        return runCatching {
+            val o = JSONObject(body)
+            val castArr = o.optJSONArray("cast") ?: JSONArray()
+            val cast = (0 until minOf(castArr.length(), 12)).mapNotNull { i ->
+                val c = castArr.getJSONObject(i)
+                val name = c.optString("name").ifBlank { return@mapNotNull null }
+                val character = c.optString("character").ifBlank { null }
+                if (character != null) "$name as $character" else name
+            }
+            val crewArr = o.optJSONArray("crew") ?: JSONArray()
+            val wanted = listOf("Director", "Writer", "Screenplay", "Creator")
+            val crew = mutableListOf<String>()
+            for (job in wanted) {
+                for (i in 0 until crewArr.length()) {
+                    val c = crewArr.getJSONObject(i)
+                    if (c.optString("job") != job) continue
+                    val name = c.optString("name").ifBlank { continue }
+                    val entry = "$job: $name"
+                    if (crew.none { it.endsWith(": $name") }) crew.add(entry)
+                    if (crew.size >= 4) break
+                }
+                if (crew.size >= 4) break
+            }
+            cast to crew
+        }.getOrDefault(emptyList<String>() to emptyList())
+    }
+
+    private fun fetchAniListCast(id: String): List<String> {
+        val mediaId = id.toIntOrNull() ?: return emptyList()
+        val gql = """query (${'$'}id:Int){ Media(id:${'$'}id){ characters(sort:ROLE_RELEVANCE,perPage:12){ edges{ node{ name{ full } } } } } }"""
+        val payload = JSONObject().put("query", gql)
+            .put("variables", JSONObject().put("id", mediaId)).toString()
+        val body = Http.postJson("https://graphql.anilist.co", payload) ?: return emptyList()
+        return runCatching {
+            val edges = JSONObject(body).optJSONObject("data")?.optJSONObject("Media")
+                ?.optJSONObject("characters")?.optJSONArray("edges") ?: return@runCatching emptyList()
+            (0 until minOf(edges.length(), 12)).mapNotNull { i ->
+                val name = edges.getJSONObject(i).optJSONObject("node")
+                    ?.optJSONObject("name")?.optString("full")?.ifBlank { null }
+                name?.let { "$it (voice)" }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /** Combined search for manual fix-match. */
     fun searchAll(query: String, year: Int?, preferEpisode: Boolean): List<MatchCandidate> {
         val out = mutableListOf<MatchCandidate>()
