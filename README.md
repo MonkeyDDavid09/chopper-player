@@ -3,7 +3,7 @@
 A native Android local video player with a poster-wall library — VidHub-style
 browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.2.5-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.8-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -33,7 +33,7 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   page, glass settings sheets and a compact player: small icon toolbar row
   (seek step, audio, subtitles, speed, aspect, lock, rotate, loop, next)
   above the seek bar, with play/pause in the centre. In-app updates check
-  quietly on open and download/install the APK inside the app; a release tag
+  quietly on open and open the download page in the browser; a release tag
   with the same numbers no longer counts as a new version.
 - **Rich detail screen:** large backdrop hero with rating, year, type,
   runtime and size; big Play/Resume pill with last position; genre chips;
@@ -53,9 +53,9 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   screen on).
 - **In-app updates:** when the app opens it checks GitHub Releases quietly in
   the background. When a new version exists, Home shows a small banner and
-  Settings → Updates has *Check for updates*. The APK downloads inside the app
-  and then opens the Android installer (allow "install unknown apps" for
-  Chopper Player once if Android asks).
+  Settings → Updates has *Check for updates*. The update button opens the
+  download page in your browser; open the downloaded APK to install it. The
+  app does not request the "install unknown apps" permission.
 - **mpv player engine** (mpv 0.42 / FFmpeg 9.1 via
   [libmpv-android](https://github.com/midasvo/libmpv-android)): MKV, MP4, AVI,
   MOV, WebM, TS, WMV, ISO and more; HEVC 10-bit, HDR tone-mapping, DTS/TrueHD
