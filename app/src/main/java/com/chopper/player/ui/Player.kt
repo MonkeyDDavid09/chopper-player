@@ -59,7 +59,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -395,41 +394,37 @@ fun PlayerScreen(
                                         seekTo(positionMs + seekStepMs); showIndicator("+${seekStepMs / 1000}s")
                                     }
                                 },
+                                onLongPress = {
+                                    // Hold = 2× speed. Keep holding and swipe right = 3×, further right = 4×.
+                                    boostSpeed = 2
+                                    mpv?.setPropertyDouble("speed", 2.0)
+                                    showIndicator("2× · swipe right for 4×")
+                                },
+                                onPress = {
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        if (boostSpeed > 0) {
+                                            boostSpeed = 0
+                                            mpv?.setPropertyDouble("speed", speed.toDouble())
+                                            showIndicator(speedLabel(speed))
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
-                    // Hold = 2× speed. Keep holding and swipe right = 3×, further right = 4×.
-                    // Releasing goes back to the chosen speed.
-                    .pointerInput(locked, speed) {
+                    // While holding, track the finger and change 2× to 3× / 4× on a right swipe.
+                    .pointerInput(locked) {
                         if (locked) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            val longPressed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                var held = true
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                    if (change == null || !change.pressed ||
-                                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                                    ) {
-                                        held = false
-                                        break
-                                    }
-                                }
-                                held
-                            } ?: false
-                            if (!longPressed) return@awaitEachGesture
-                            val inst = mpv
                             val originX = down.position.x
-                            boostSpeed = 2
-                            inst?.setPropertyDouble("speed", 2.0)
-                            showIndicator("2× · swipe right for 4×")
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) { change.consume(); break }
-                                    change.consume()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                if (boostSpeed > 0) {
                                     val dx = change.position.x - originX
                                     val target = when {
                                         dx > size.width * 0.45f -> 4
@@ -438,14 +433,10 @@ fun PlayerScreen(
                                     }
                                     if (target != boostSpeed) {
                                         boostSpeed = target
-                                        inst?.setPropertyDouble("speed", target.toDouble())
+                                        mpv?.setPropertyDouble("speed", target.toDouble())
                                         showIndicator("$target×")
                                     }
                                 }
-                            } finally {
-                                boostSpeed = 0
-                                inst?.setPropertyDouble("speed", speed.toDouble())
-                                showIndicator(speedLabel(speed))
                             }
                         }
                     }
