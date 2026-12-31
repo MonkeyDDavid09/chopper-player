@@ -24,8 +24,8 @@ android {
         applicationId = "com.chopper.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.2.3-alpha"
+        versionCode = 6
+        versionName = "0.2.4-alpha"
         // arm64 only: keeps APK ~half size for mobile-data download. Pad 5 + GT 7T are arm64.
         ndk {
             abiFilters += listOf("arm64-v8a")

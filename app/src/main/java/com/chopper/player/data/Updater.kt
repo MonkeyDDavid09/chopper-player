@@ -26,7 +26,7 @@ object Updater {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
     }.getOrDefault("0.0.0")
 
-    /** True when [candidate] (e.g. v0.2.3 or v0.2.3-alpha) is newer than [current]. */
+    /** True when [candidate] (e.g. v0.2.4) is newer than [current] (e.g. 0.2.4-alpha). */
     fun isNewer(candidate: String, current: String): Boolean {
         fun nums(s: String) = Regex("\\d+").findAll(s).map { it.value.toIntOrNull() ?: 0 }.toList()
         val a = nums(candidate)
@@ -37,10 +37,9 @@ object Updater {
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
-        // Same numbers: a build without an alpha/beta/rc tag beats one with it.
-        val aPre = Regex("(alpha|beta|rc)", RegexOption.IGNORE_CASE).containsMatchIn(candidate)
-        val bPre = Regex("(alpha|beta|rc)", RegexOption.IGNORE_CASE).containsMatchIn(current)
-        return bPre && !aPre
+        // Same numbers: the release is tagged v0.2.4 while the app says 0.2.4-alpha,
+        // so equal numbers must NOT count as a new update.
+        return false
     }
 
     /** Returns the newest release if it is newer than [currentVersion], else null. */
