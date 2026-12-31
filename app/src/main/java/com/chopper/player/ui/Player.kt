@@ -3,6 +3,7 @@ package com.chopper.player.ui
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.util.Rational
@@ -139,6 +140,9 @@ fun PlayerScreen(
     var rotation by remember { mutableIntStateOf(0) }
     var loopOn by remember { mutableStateOf(false) }
     val seekStepMs = store.seekStepSec * 1000L
+    val originalOrientation = remember {
+        activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
     var showSubtitleDownload by remember { mutableStateOf(false) }
     var subtitleResults by remember { mutableStateOf<List<SubtitleResult>>(emptyList()) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
@@ -272,6 +276,7 @@ fun PlayerScreen(
         onDispose {
             saveProgress()
             runCatching { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            runCatching { activity?.requestedOrientation = originalOrientation }
             runCatching { instance?.destroy() }
             mpv = null
         }
@@ -300,7 +305,8 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Position polling + periodic progress save.
+    // Position polling + periodic progress save + screen orientation that matches the video.
+    var orientationApplied by remember { mutableStateOf(false) }
     LaunchedEffect(mpv, fileLoaded) {
         var ticks = 0
         while (true) {
@@ -311,6 +317,28 @@ fun PlayerScreen(
                 if (it > 0) durationMs = (it * 1000).toLong()
             }
             instance.getPropertyBoolean("pause")?.let { paused = it }
+            if (fileLoaded && !orientationApplied) {
+                fun dim(name: String): Int? = runCatching {
+                    instance.getPropertyString(name)?.trim()?.toDoubleOrNull()?.toInt()
+                }.getOrNull()?.takeIf { it > 0 }
+                val w = dim("video-params/w") ?: dim("dwidth")
+                val h = dim("video-params/h") ?: dim("dheight")
+                if (w != null && h != null) {
+                    val rotate = runCatching { instance.getPropertyInt("video-params/rotate") }
+                        .getOrNull() ?: 0
+                    val landscape = if (rotate % 180 != 0) h > w else w > h
+                    orientationApplied = true
+                    if (!inPip) {
+                        runCatching {
+                            activity?.requestedOrientation = if (landscape) {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                            }
+                        }
+                    }
+                }
+            }
             if (++ticks % 20 == 0) saveProgress()
         }
     }
@@ -384,14 +412,22 @@ fun PlayerScreen(
                             detectTapGestures(
                                 onTap = { controlsVisible = !controlsVisible },
                                 onDoubleTap = { offset ->
-                                    if (store.doubleTapPlayPause) {
-                                        val willPause = !paused
-                                        togglePause()
-                                        showIndicator(if (willPause) "Paused" else "Playing")
-                                    } else if (offset.x < size.width / 2) {
-                                        seekTo(positionMs - seekStepMs); showIndicator("-${seekStepMs / 1000}s")
-                                    } else {
-                                        seekTo(positionMs + seekStepMs); showIndicator("+${seekStepMs / 1000}s")
+                                    // Centre third = play/pause. Left / right third = seek jump.
+                                    val w = size.width.toFloat()
+                                    when {
+                                        store.doubleTapPlayPause && offset.x < w / 3f -> {
+                                            seekTo(positionMs - seekStepMs)
+                                            showIndicator("-${seekStepMs / 1000}s")
+                                        }
+                                        store.doubleTapPlayPause && offset.x > w * 2f / 3f -> {
+                                            seekTo(positionMs + seekStepMs)
+                                            showIndicator("+${seekStepMs / 1000}s")
+                                        }
+                                        else -> {
+                                            val willPause = !paused
+                                            togglePause()
+                                            showIndicator(if (willPause) "Paused" else "Playing")
+                                        }
                                     }
                                 },
                                 onLongPress = {
