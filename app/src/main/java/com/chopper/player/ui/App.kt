@@ -255,10 +255,14 @@ fun HomeScreen(
         "continue" -> groups.filter { it.continueItem != null }
             .sortedByDescending { it.continueItem!!.progressMs }
         "recent" -> groups.sortedByDescending { it.latestAdded }.take(30)
-        "movies" -> groups.filter { it.type == MediaType.MOVIE }.sortedBy { it.title.lowercase() }
-        "shows" -> groups.filter { it.type == MediaType.SHOW }.sortedBy { it.title.lowercase() }
-        "anime" -> groups.filter { it.type == MediaType.ANIME }.sortedBy { it.title.lowercase() }
-        "unmatched" -> groups.filter { g -> g.items.any { !it.isMatched } }
+        // Only groups with metadata go into Movies / Shows / Anime. The rest are Others.
+        "movies" -> groups.filter { it.type == MediaType.MOVIE && it.isMatched }
+            .sortedBy { it.title.lowercase() }
+        "shows" -> groups.filter { it.type == MediaType.SHOW && it.isMatched }
+            .sortedBy { it.title.lowercase() }
+        "anime" -> groups.filter { it.type == MediaType.ANIME && it.isMatched }
+            .sortedBy { it.title.lowercase() }
+        "unmatched" -> groups.filter { !it.isMatched }
         else -> emptyList()
     }
 
@@ -394,7 +398,8 @@ fun HomeScreen(
 
         // Hero: continue watching or most recent, with backdrop.
         val hero = if (showHero) {
-            sectionGroups("continue").firstOrNull() ?: sectionGroups("recent").firstOrNull()
+            sectionGroups("continue").firstOrNull()
+                ?: sectionGroups("recent").firstOrNull { it.isMatched }
         } else null
         if (hero != null) {
             item {
@@ -429,7 +434,8 @@ fun HomeScreen(
                                 hero.year?.toString(),
                                 hero.rating?.let { "★ %.1f".format(it) },
                                 if (hero.isShow) "${hero.episodeCount} episodes" else null,
-                            ).joinToString(" · "),
+                            ).joinToString(" · ")
+                        ,
                             color = Color(0xFFD6DEEA), fontSize = 13.sp,
                         )
                         Spacer(Modifier.height(10.dp))
