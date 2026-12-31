@@ -543,8 +543,8 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(
-                    title = "Double tap to play/pause",
-                    subtitle = "Turn off to use double tap for fast forward / rewind instead",
+                    title = "Double tap: centre play/pause, sides seek",
+                    subtitle = "Centre third toggles play/pause; left/right third jumps back/forward. Turn off for play/pause everywhere.",
                     checked = doubleTapPlayPause,
                 ) { checked ->
                     doubleTapPlayPause = checked
@@ -689,7 +689,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.5-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.7-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
