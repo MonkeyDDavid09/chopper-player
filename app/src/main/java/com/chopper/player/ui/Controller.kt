@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -40,21 +39,13 @@ class LibraryController(context: Context) {
         private set
     var updateError by mutableStateOf<String?>(null)
         private set
-    var updateDownloading by mutableStateOf(false)
-        private set
-    var updateProgress by mutableFloatStateOf(0f)
-        private set
-    var updateApkPath by mutableStateOf<String?>(null)
-        private set
-    var updateInstallLaunched by mutableStateOf(false)
-        private set
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun currentVersion(): String = Updater.currentVersion(appContext)
 
     /** Checks GitHub Releases. [silent] hides the "already latest" / error text. */
     fun checkForUpdate(silent: Boolean = false) {
-        if (updateChecking || updateDownloading) return
+        if (updateChecking) return
         updateChecking = true
         updateError = null
         Thread {
@@ -63,9 +54,6 @@ class LibraryController(context: Context) {
                 updateChecking = false
                 if (found != null) {
                     update = found
-                    updateApkPath = null
-                    updateProgress = 0f
-                    updateInstallLaunched = false
                 } else if (!silent) {
                     updateError = "You already have the latest version (v${currentVersion()})."
                 }
@@ -76,34 +64,6 @@ class LibraryController(context: Context) {
     fun dismissUpdate() {
         update = null
         updateError = null
-    }
-
-    fun markInstallLaunched() { updateInstallLaunched = true }
-
-    /** Downloads the available update APK with progress. */
-    fun downloadUpdate() {
-        val target = update ?: return
-        if (updateDownloading) return
-        updateDownloading = true
-        updateProgress = 0f
-        updateError = null
-        updateInstallLaunched = false
-        Thread {
-            val file = runCatching {
-                Updater.downloadApk(appContext, target) { p ->
-                    mainHandler.post { updateProgress = p }
-                }
-            }.getOrNull()
-            mainHandler.post {
-                updateDownloading = false
-                if (file != null) {
-                    updateProgress = 1f
-                    updateApkPath = file.absolutePath
-                } else {
-                    updateError = "Download failed. Check your connection and try again."
-                }
-            }
-        }.start()
     }
 
     fun bump() { version++ }

@@ -17,12 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,23 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chopper.player.data.Updater
-import java.io.File
 
-/** Dialog: shows a new version, downloads the APK in the app, then opens the installer. */
+/** Dialog: shows a new version and opens the APK download in the browser. */
 @Composable
 fun UpdateDialog(controller: LibraryController, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val update = controller.update
-    var permissionAsked by remember { mutableStateOf(false) }
-
-    // When the download finishes and install permission is already granted, open the installer.
-    LaunchedEffect(controller.updateApkPath) {
-        val path = controller.updateApkPath
-        if (path != null && !controller.updateInstallLaunched && Updater.canInstall(context)) {
-            controller.markInstallLaunched()
-            Updater.install(context, File(path))
-        }
-    }
+    var openFailed by remember { mutableStateOf(false) }
 
     GlassDialog(
         title = if (update != null) "Update ${update.version}" else "Updates",
@@ -108,67 +96,27 @@ fun UpdateDialog(controller: LibraryController, onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-
-                val apkPath = controller.updateApkPath
-                when {
-                    controller.updateDownloading -> Column {
-                        LinearProgressIndicator(
-                            progress = { controller.updateProgress },
-                            modifier = Modifier.fillMaxWidth().height(6.dp)
-                                .clip(RoundedCornerShape(50)),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color(0x33FFFFFF),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Downloading… ${(controller.updateProgress * 100).toInt()}%",
-                            color = Color(0xFFD6DEEA), fontSize = 13.sp,
-                        )
-                    }
-
-                    apkPath != null -> Column {
-                        Button(
-                            onClick = {
-                                if (!Updater.canInstall(context)) {
-                                    permissionAsked = true
-                                    Updater.openInstallSettings(context)
-                                } else {
-                                    Updater.install(context, File(apkPath))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (permissionAsked) "Open install settings" else "Install update")
-                        }
-                        if (permissionAsked) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Allow installs from Chopper Player on the next screen, " +
-                                    "then come back and tap Install update.",
-                                color = Color(0xFF9FB0C9), fontSize = 12.sp,
-                            )
-                        }
-                    }
-
-                    else -> Button(
-                        onClick = {
-                            if (!Updater.canInstall(context)) {
-                                permissionAsked = true
-                                Updater.openInstallSettings(context)
-                            }
-                            controller.downloadUpdate()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Download and install")
-                    }
+                Button(
+                    onClick = {
+                        openFailed = !Updater.openDownloadPage(context, update)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Download update in browser")
                 }
-
-                controller.updateError?.let { err ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "The browser downloads ChopperPlayer.apk. Open it to install. " +
+                        "Allow installs for your browser if Android asks.",
+                    color = Color(0xFF9FB0C9), fontSize = 12.sp,
+                )
+                if (openFailed) {
                     Spacer(Modifier.height(8.dp))
-                    Text(err, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                    Text(
+                        "Could not open the browser. Download it from: ${update.pageUrl}",
+                        color = Color(0xFFFF8A80), fontSize = 12.sp,
+                    )
                 }
-
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Later") }
