@@ -27,6 +27,8 @@ data class MediaItem(
     var backdropUrl: String? = null,
     var overview: String? = null,
     var genres: List<String> = emptyList(),
+    var cast: List<String> = emptyList(),
+    var crew: List<String> = emptyList(),
     var rating: Double? = null,
     var runtimeMin: Int? = null,
     var matchSource: String? = null,   // TMDB / TVMaze / AniList / iTunes / Manual
@@ -96,6 +98,8 @@ data class MatchCandidate(
     val backdropUrl: String? = null,
     val overview: String? = null,
     val genres: List<String> = emptyList(),
+    val cast: List<String> = emptyList(),
+    val crew: List<String> = emptyList(),
     val rating: Double? = null,
     val runtimeMin: Int? = null,
 )
