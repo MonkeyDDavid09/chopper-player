@@ -213,6 +213,18 @@ fun DetailScreen(
             }
         }
 
+        if (first.crew.isNotEmpty()) {
+            item {
+                DetailCreditRow(title = "Crew", items = first.crew)
+            }
+        }
+
+        if (first.cast.isNotEmpty()) {
+            item {
+                DetailCreditRow(title = "Cast", items = first.cast)
+            }
+        }
+
         if (group.isShow) {
             item {
                 Row(
@@ -379,6 +391,29 @@ private fun DetailMeta(group: MediaGroup, first: MediaItem) {
             ).joinToString(" | "),
             color = Color(0xFF9FB0C9), fontSize = 12.sp, maxLines = 2,
         )
+    }
+}
+
+@Composable
+private fun DetailCreditRow(title: String, items: List<String>) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(
+            title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(items) { name ->
+                GlassSurface(shape = RoundedCornerShape(50)) {
+                    Text(
+                        name, color = Color(0xFFD6DEEA), fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -796,21 +831,30 @@ fun FoldersScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         "${folders.size} folder${if (folders.size == 1) "" else "s"} · " +
-                            "${controller.items.size} videos",
+                            "${controller.items.size} video${if (controller.items.size == 1) "" else "s"}",
                         color = Color(0xFF8FA1BC), fontSize = 12.sp,
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onPickFolder) { Text("Add folder") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Button(
+                            onClick = onPickFolder,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Add folder", maxLines = 1) }
                         OutlinedButton(
                             onClick = { controller.refresh(scope) },
                             enabled = folders.isNotEmpty() && !controller.busy,
-                        ) { Text("Rescan") }
-                        OutlinedButton(
-                            onClick = { controller.refresh(scope, forceRescrape = true) },
-                            enabled = folders.isNotEmpty() && !controller.busy,
-                        ) { Text("Re-scrape all") }
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Rescan", maxLines = 1) }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { controller.refresh(scope, forceRescrape = true) },
+                        enabled = folders.isNotEmpty() && !controller.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Re-scrape all", maxLines = 1) }
                 }
             }
             Spacer(Modifier.height(16.dp))
