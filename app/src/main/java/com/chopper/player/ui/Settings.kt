@@ -229,7 +229,7 @@ fun EditHomeScreen(controller: LibraryController, onBack: () -> Unit) {
                             com.chopper.player.data.HomeSection("movies", "Movies"),
                             com.chopper.player.data.HomeSection("shows", "Shows"),
                             com.chopper.player.data.HomeSection("anime", "Anime"),
-                            com.chopper.player.data.HomeSection("unmatched", "Needs Fixing"),
+                            com.chopper.player.data.HomeSection("unmatched", "Others"),
                         )
                     )
                     sections = controller.store.homeSections()
@@ -523,8 +523,9 @@ fun SettingsScreen(
                 OptionRow(
                     title = "Default playback speed",
                     options = listOf(
-                        "0.5" to "0.5×", "0.75" to "0.75×", "1.0" to "1×",
-                        "1.25" to "1.25×", "1.5" to "1.5×", "2.0" to "2×",
+                        "0.25" to "0.25×", "0.5" to "0.5×", "0.75" to "0.75×", "1.0" to "1×",
+                        "1.25" to "1.25×", "1.5" to "1.5×", "1.75" to "1.75×",
+                        "2.0" to "2×", "2.5" to "2.5×", "3.0" to "3×", "4.0" to "4×",
                     ),
                     selected = defaultSpeed.toString(),
                 ) { value ->
@@ -688,7 +689,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.4-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.5-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
