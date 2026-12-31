@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,10 +21,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.chopper.player.data.Credit
 import com.chopper.player.data.MatchCandidate
 import com.chopper.player.data.MediaGroup
 import com.chopper.player.data.MediaItem
@@ -395,7 +398,7 @@ private fun DetailMeta(group: MediaGroup, first: MediaItem) {
 }
 
 @Composable
-private fun DetailCreditRow(title: String, items: List<String>) {
+private fun DetailCreditRow(title: String, items: List<Credit>) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
             title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
@@ -403,16 +406,52 @@ private fun DetailCreditRow(title: String, items: List<String>) {
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(items) { name ->
-                GlassSurface(shape = RoundedCornerShape(50)) {
-                    Text(
-                        name, color = Color(0xFFD6DEEA), fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    )
-                }
+            items(items) { credit ->
+                CreditCard(credit)
             }
+        }
+    }
+}
+
+/** One person: round face photo (or initials) with name and role below. */
+@Composable
+private fun CreditCard(credit: Credit) {
+    Column(
+        modifier = Modifier.width(80.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.size(70.dp).clip(CircleShape)
+                .background(Color(0xFF1A2130))
+                .border(1.dp, GlassBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!credit.imageUrl.isNullOrBlank()) {
+                PosterImage(
+                    url = credit.imageUrl, title = credit.name,
+                    modifier = Modifier.fillMaxSize(), maxWidth = 200,
+                )
+            } else {
+                Text(
+                    credit.name.split(" ").filter { it.isNotBlank() }.take(2)
+                        .joinToString("") { it.first().uppercase() },
+                    color = Color(0xFFD6DEEA), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            credit.name, color = Color.White, fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        credit.role?.takeIf { it.isNotBlank() }?.let { role ->
+            Text(
+                role, color = Color(0xFF8FA1BC), fontSize = 11.sp,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
