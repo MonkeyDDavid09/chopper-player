@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -131,6 +132,8 @@ fun PlayerScreen(
     var audioDelay by remember { mutableFloatStateOf(store.audioDelay) }
     var aspectIndex by remember { mutableIntStateOf(store.defaultAspect.coerceIn(0, 4)) }
     val aspects = listOf("Auto" to "-1", "16:9" to "16:9", "4:3" to "4:3", "21:9" to "21:9", "Fill" to "fill")
+    var rotation by remember { mutableIntStateOf(0) }
+    var loopOn by remember { mutableStateOf(false) }
     val seekStepMs = store.seekStepSec * 1000L
     var showSubtitleDownload by remember { mutableStateOf(false) }
     var subtitleResults by remember { mutableStateOf<List<SubtitleResult>>(emptyList()) }
@@ -503,13 +506,13 @@ fun PlayerScreen(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassIconButton(
-                        onClick = { saveProgress(); onBack() },
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        size = 38.dp, iconSize = 20.dp,
-                    )
-                    Spacer(Modifier.width(10.dp))
+                    IconButton(onClick = { saveProgress(); onBack() }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
+                            tint = Color.White, modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             item.displayTitle, color = Color.White, fontSize = 14.sp,
@@ -528,15 +531,8 @@ fun PlayerScreen(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    GlassIconButton(
-                        onClick = { locked = true },
-                        icon = Icons.Default.LockOpen,
-                        contentDescription = "Lock controls",
-                        size = 38.dp, iconSize = 20.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    GlassIconButton(
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
                         onClick = {
                             saveProgress()
                             runCatching {
@@ -546,63 +542,132 @@ fun PlayerScreen(
                                 )
                             }
                         },
-                        icon = Icons.Default.PictureInPictureAlt,
-                        contentDescription = "Picture in picture",
-                        size = 38.dp, iconSize = 20.dp,
-                    )
-                }
-
-                // Centre transport controls: small and compact.
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    GlassIconButton(
-                        onClick = { seekTo(positionMs - seekStepMs) },
-                        icon = when (seekStepMs) {
-                            5_000L -> Icons.Default.Replay5
-                            15_000L, 30_000L -> Icons.Default.Replay30
-                            else -> Icons.Default.Replay10
-                        },
-                        contentDescription = "Back ${seekStepMs / 1000} seconds",
-                        size = 40.dp, iconSize = 20.dp,
-                    )
-                    Box(
-                        modifier = Modifier.size(58.dp).clip(CircleShape)
-                            .background(Color(0x40FFFFFF))
-                            .border(1.dp, Color(0x55FFFFFF), CircleShape)
-                            .clickable { togglePause() },
-                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
-                            if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                            contentDescription = if (paused) "Play" else "Pause",
-                            tint = Color.White, modifier = Modifier.size(30.dp),
+                            Icons.Default.PictureInPictureAlt,
+                            contentDescription = "Picture in picture",
+                            tint = Color.White, modifier = Modifier.size(22.dp),
                         )
                     }
-                    GlassIconButton(
-                        onClick = { seekTo(positionMs + seekStepMs) },
-                        icon = when (seekStepMs) {
-                            5_000L -> Icons.Default.Forward5
-                            15_000L, 30_000L -> Icons.Default.Forward30
-                            else -> Icons.Default.Forward10
-                        },
-                        contentDescription = "Forward ${seekStepMs / 1000} seconds",
-                        size = 40.dp, iconSize = 20.dp,
+                }
+
+                // Centre: small play/pause only.
+                Box(
+                    modifier = Modifier.align(Alignment.Center).size(64.dp)
+                        .clip(CircleShape).clickable { togglePause() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        contentDescription = if (paused) "Play" else "Pause",
+                        tint = Color.White, modifier = Modifier.size(44.dp),
                     )
                 }
 
-                // Bottom glass sheet: thick seek bar on top, options below it.
+                // Bottom: compact row of small icon buttons above the seek bar.
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0x99101318))
-                        .border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0x990A0D12))
+                        .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+                        .padding(vertical = 4.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item {
+                            PlayerIconButton(
+                                icon = when (seekStepMs) {
+                                    5_000L -> Icons.Default.Replay5
+                                    15_000L, 30_000L -> Icons.Default.Replay30
+                                    else -> Icons.Default.Replay10
+                                },
+                                contentDescription = "Back ${seekStepMs / 1000} seconds",
+                            ) { seekTo(positionMs - seekStepMs) }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = when (seekStepMs) {
+                                    5_000L -> Icons.Default.Forward5
+                                    15_000L, 30_000L -> Icons.Default.Forward30
+                                    else -> Icons.Default.Forward10
+                                },
+                                contentDescription = "Forward ${seekStepMs / 1000} seconds",
+                            ) { seekTo(positionMs + seekStepMs) }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = Icons.Default.Headset,
+                                contentDescription = "Audio track",
+                            ) { loadTracks(); trackDialog = "audio" }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = Icons.Default.Subtitles,
+                                contentDescription = "Subtitles",
+                            ) { showSubMenu = true }
+                        }
+                        item {
+                            PlayerTextButton(
+                                text = "${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed}×",
+                                contentDescription = "Playback speed",
+                            ) { showSpeed = true }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = Icons.Default.AspectRatio,
+                                contentDescription = "Aspect ratio",
+                            ) {
+                                aspectIndex = (aspectIndex + 1) % aspects.size
+                                applyAspect(aspectIndex, mpv)
+                                showIndicator("Aspect: ${aspects[aspectIndex].first}")
+                            }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = Icons.Default.LockOpen,
+                                contentDescription = "Lock controls",
+                            ) { locked = true; controlsVisible = true }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = Icons.Default.ScreenRotation,
+                                contentDescription = "Rotate video",
+                            ) {
+                                rotation = (rotation + 90) % 360
+                                mpv?.setPropertyInt("video-rotate", rotation)
+                                showIndicator("Rotate: $rotation°")
+                            }
+                        }
+                        item {
+                            PlayerIconButton(
+                                icon = Icons.Default.Loop,
+                                contentDescription = "Loop this file",
+                                active = loopOn,
+                            ) {
+                                loopOn = !loopOn
+                                mpv?.setPropertyString("loop-file", if (loopOn) "inf" else "no")
+                                showIndicator(if (loopOn) "Loop on" else "Loop off")
+                            }
+                        }
+                        if (nextItem != null) {
+                            item {
+                                PlayerIconButton(
+                                    icon = Icons.Default.SkipNext,
+                                    contentDescription = "Next video",
+                                ) { saveProgress(); onNext() }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             formatDuration(seekPreviewMs ?: positionMs),
                             color = Color.White, fontSize = 12.sp,
@@ -620,50 +685,6 @@ fun PlayerScreen(
                             ),
                             color = Color.White, fontSize = 12.sp,
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerToolButton(
-                            icon = Icons.Default.MusicNote,
-                            label = "Audio",
-                            onClick = { loadTracks(); trackDialog = "audio" },
-                        )
-                        PlayerToolButton(
-                            icon = Icons.Default.Subtitles,
-                            label = "Subtitles",
-                            onClick = { showSubMenu = true },
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable { showSpeed = true }.padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                "${if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed}×",
-                                color = Color.White, fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp, modifier = Modifier.padding(top = 3.dp),
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text("Speed", color = Color(0xFFB9C4D4), fontSize = 10.sp)
-                        }
-                        PlayerToolButton(
-                            icon = Icons.Default.AspectRatio,
-                            label = "Aspect",
-                            onClick = {
-                                aspectIndex = (aspectIndex + 1) % aspects.size
-                                applyAspect(aspectIndex, mpv)
-                                showIndicator("Aspect: ${aspects[aspectIndex].first}")
-                            },
-                        )
-                        if (nextItem != null) {
-                            PlayerToolButton(
-                                icon = Icons.Default.SkipNext,
-                                label = "Next",
-                                onClick = { saveProgress(); onNext() },
-                            )
-                        }
                     }
                 }
             }
@@ -1014,19 +1035,42 @@ private fun SeekBar(
 }
 
 @Composable
-private fun RowScope.PlayerToolButton(
+private fun PlayerIconButton(
     icon: ImageVector,
-    label: String,
+    contentDescription: String,
+    active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() }.padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (active) accent.copy(alpha = 0.25f) else Color.Transparent)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = Color(0xFFB9C4D4), fontSize = 10.sp, maxLines = 1)
+        Icon(
+            icon, contentDescription = contentDescription,
+            tint = if (active) accent else Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlayerTextButton(
+    text: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text, color = Color.White, fontSize = 13.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1,
+        )
     }
 }
 
