@@ -3,7 +3,7 @@
 A native Android local video player with a poster-wall library — VidHub-style
 browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.2.4-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.5-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -18,11 +18,12 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   years, and quality/language tags (`2160p`, `WEB-DL`, `x265`, `Hindi`,
   `Dual Audio`, …).
 - **Metadata scraping without baked keys:** TVMaze (shows + episode stills +
-  cast), AniList with Kitsu fallback (anime + characters), Wikipedia/iTunes
-  fallback (movies). Optional user-entered **TMDB token** in Settings for the
-  best movie posters/backdrops/ratings/cast and crew. Doubtful matches go to
-  *Needs Fixing* instead of showing a wrong poster. Posters/metadata are
-  cached for offline use.
+  cast and crew with faces), AniList with Kitsu fallback (anime + characters
+  and voice actors with faces), Wikipedia/iTunes fallback (movies). Optional
+  user-entered **TMDB token** in Settings for the best posters/backdrops/
+  ratings/cast and crew, and for wide backdrops on TVMaze shows. Doubtful or
+  missing matches go to *Others* instead of Movies/Shows, so no wrong poster
+  is shown. Posters/metadata are cached for offline use.
 - **Fix one episode, fix them all.** Manual fix-match searches all sources;
   applying a fix offers to fix the remaining episodes with the same naming
   pattern (with season/episode offset correction), remembers the pattern for
@@ -36,10 +37,11 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   with the same numbers no longer counts as a new version.
 - **Rich detail screen:** large backdrop hero with rating, year, type,
   runtime and size; big Play/Resume pill with last position; genre chips;
-  overview; cast and crew chips; season chips and horizontal episode cards
+  overview; crew and cast rows with round face photos, names and roles;
+  season chips and horizontal episode cards
   with "View all" list; fix match and watched actions.
 - **Categories + editable home screen:** Movies / Shows / Anime / Continue
-  Watching / Recently Added / Needs Fixing. Reorder, rename, show/hide home
+  Watching / Recently Added / Others. Reorder, rename, show/hide home
   sections and change poster size; accent colour themes. Toggle the featured
   banner, poster ratings and bottom bar labels.
 - **Several folders:** add more than one videos folder; remove any folder at
@@ -61,8 +63,9 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   audio/subtitle tracks. Subtitles use the Roboto font so words do not run
   together on phones with unusual system fonts.
 - **Player features:** double-tap play/pause (option to use double-tap seek
-  instead), swipe seek, swipe volume/brightness, long-press 2×, speed control,
-  audio/subtitle track picker, audio delay, subtitle delay and size
+  instead), swipe seek, swipe volume/brightness, hold for 2× speed and keep
+  holding while swiping right for 3× or 4× (release returns to the chosen
+  speed), speed control with 11 steps from 0.25× to 4×, audio/subtitle track picker, audio delay, subtitle delay and size
   adjustment, aspect ratio, rotate video, loop file, screen lock, resume,
   next-episode autoplay, picture-in-picture. Back gesture/button steps back
   inside the app (player → detail → home → previous tab) before it closes the

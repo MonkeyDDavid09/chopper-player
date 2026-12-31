@@ -199,14 +199,17 @@ class Store(context: Context) {
             HomeSection("movies", "Movies"),
             HomeSection("shows", "Shows"),
             HomeSection("anime", "Anime"),
-            HomeSection("unmatched", "Needs Fixing"),
+            HomeSection("unmatched", "Others"),
         )
         if (raw == null) return defaults
         return runCatching {
             val arr = JSONArray(raw)
             val list = (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                HomeSection(o.getString("id"), o.getString("title"), o.optBoolean("visible", true))
+                val id = o.getString("id")
+                val title = o.getString("title")
+                // Older builds called the unmatched section "Needs Fixing".
+                HomeSection(id, if (id == "unmatched" && title == "Needs Fixing") "Others" else title, o.optBoolean("visible", true))
             }
             // Merge any new default sections not yet present.
             list + defaults.filter { d -> list.none { it.id == d.id } }
@@ -246,6 +249,35 @@ class Store(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    private fun creditsToJson(list: List<Credit>) = JSONArray().apply {
+        list.forEach { c ->
+            put(JSONObject().apply {
+                put("name", c.name)
+                c.role?.let { put("role", it) }
+                c.imageUrl?.let { put("image", it) }
+            })
+        }
+    }
+
+    /** Reads both the new {name, role, image} objects and old plain-string entries. */
+    private fun creditsFromJson(a: JSONArray?): List<Credit> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            when (val v = a.opt(i)) {
+                is String -> Credit(name = v)
+                is JSONObject -> {
+                    val name = v.optString("name").ifBlank { return@mapNotNull null }
+                    Credit(
+                        name = name,
+                        role = v.optString("role").ifBlank { null },
+                        imageUrl = v.optString("image").ifBlank { null },
+                    )
+                }
+                else -> null
+            }
+        }
+    }
+
     private fun candidateToJson(c: MatchCandidate) = JSONObject().apply {
         put("source", c.source); put("id", c.id); put("title", c.title)
         c.year?.let { put("year", it) }
@@ -253,7 +285,7 @@ class Store(context: Context) {
         c.posterUrl?.let { put("poster", it) }; c.backdropUrl?.let { put("backdrop", it) }
         c.overview?.let { put("overview", it) }
         put("genres", JSONArray(c.genres))
-        put("cast", JSONArray(c.cast)); put("crew", JSONArray(c.crew))
+        put("cast", creditsToJson(c.cast)); put("crew", creditsToJson(c.crew))
         c.rating?.let { put("rating", it) }; c.runtimeMin?.let { put("runtime", it) }
     }
 
@@ -265,8 +297,8 @@ class Store(context: Context) {
         backdropUrl = o.optString("backdrop").ifBlank { null },
         overview = o.optString("overview").ifBlank { null },
         genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-        cast = o.optJSONArray("cast")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-        crew = o.optJSONArray("crew")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+        cast = creditsFromJson(o.optJSONArray("cast")),
+        crew = creditsFromJson(o.optJSONArray("crew")),
         rating = if (o.has("rating")) o.getDouble("rating") else null,
         runtimeMin = if (o.has("runtime")) o.getInt("runtime") else null,
     )
@@ -283,7 +315,7 @@ class Store(context: Context) {
         m.matchedTitle?.let { put("matchedTitle", it) }; m.matchedYear?.let { put("matchedYear", it) }
         m.posterUrl?.let { put("poster", it) }; m.backdropUrl?.let { put("backdrop", it) }
         m.overview?.let { put("overview", it) }; put("genres", JSONArray(m.genres))
-        put("cast", JSONArray(m.cast)); put("crew", JSONArray(m.crew))
+        put("cast", creditsToJson(m.cast)); put("crew", creditsToJson(m.crew))
         m.rating?.let { put("rating", it) }; m.runtimeMin?.let { put("runtime", it) }
         m.matchSource?.let { put("matchSource", it) }; m.matchId?.let { put("matchId", it) }
         put("confidence", m.confidence); put("locked", m.locked)
@@ -312,8 +344,8 @@ class Store(context: Context) {
             matchedTitle = optStr("matchedTitle"), matchedYear = optInt("matchedYear"),
             posterUrl = optStr("poster"), backdropUrl = optStr("backdrop"), overview = optStr("overview"),
             genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-            cast = o.optJSONArray("cast")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-            crew = o.optJSONArray("crew")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            cast = creditsFromJson(o.optJSONArray("cast")),
+            crew = creditsFromJson(o.optJSONArray("crew")),
             rating = if (o.has("rating")) o.getDouble("rating") else null,
             runtimeMin = optInt("runtime"), matchSource = optStr("matchSource"), matchId = optStr("matchId"),
             confidence = o.optDouble("confidence"), locked = o.optBoolean("locked"),

@@ -85,7 +85,7 @@ class Scraper(private val store: Store, private val metadata: MetadataClient) {
         store.patternFor(FilenameParser.normalize(sample.parsed.title))?.let { remembered ->
             group.forEach { applyCandidate(it, remembered, 1.0) }
             enrichEpisodes(group, remembered)
-            enrichCast(group, remembered)
+            enrichDetails(group, remembered)
             return true
         }
 
@@ -120,7 +120,7 @@ class Scraper(private val store: Store, private val metadata: MetadataClient) {
         }
         group.forEach { applyCandidate(it, best, confidence) }
         enrichEpisodes(group, best)
-        enrichCast(group, best)
+        enrichDetails(group, best)
         return true
     }
 
@@ -137,13 +137,22 @@ class Scraper(private val store: Store, private val metadata: MetadataClient) {
         }
     }
 
-    private fun enrichCast(group: List<MediaItem>, candidate: MatchCandidate) {
-        if (candidate.cast.isNotEmpty() || candidate.crew.isNotEmpty()) return
-        val (cast, crew) = metadata.fetchCast(candidate.source, candidate.id, candidate.type)
-        if (cast.isEmpty() && crew.isEmpty()) return
+    /** Adds cast/crew faces and a TMDB poster/backdrop when the matched source has none. */
+    private fun enrichDetails(group: List<MediaItem>, candidate: MatchCandidate) {
+        val (cast, crew) = if (candidate.cast.isNotEmpty() || candidate.crew.isNotEmpty()) {
+            candidate.cast to candidate.crew
+        } else {
+            metadata.fetchCast(candidate.source, candidate.id, candidate.type)
+        }
+        val needsArt = candidate.posterUrl == null || candidate.backdropUrl == null
+        val (tmdbPoster, tmdbBackdrop) = if (needsArt) {
+            metadata.fetchArtwork(candidate.source, candidate.title, candidate.year, candidate.type)
+        } else null to null
         group.forEach { item ->
-            if (item.cast.isEmpty()) item.cast = cast
-            if (item.crew.isEmpty()) item.crew = crew
+            if (item.cast.isEmpty() && cast.isNotEmpty()) item.cast = cast
+            if (item.crew.isEmpty() && crew.isNotEmpty()) item.crew = crew
+            if (item.posterUrl == null && tmdbPoster != null) item.posterUrl = tmdbPoster
+            if (item.backdropUrl == null && tmdbBackdrop != null) item.backdropUrl = tmdbBackdrop
         }
     }
 
@@ -186,7 +195,7 @@ class Scraper(private val store: Store, private val metadata: MetadataClient) {
         }
         store.savePattern(FilenameParser.normalize(item.parsed.title), candidate)
         enrichEpisodes(listOf(item) + siblings, candidate)
-        enrichCast(listOf(item) + siblings, candidate)
+        enrichDetails(listOf(item) + siblings, candidate)
         return changed
     }
 
