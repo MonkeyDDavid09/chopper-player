@@ -331,18 +331,25 @@ fun SettingsScreen(
                     color = Color(0xFFD6DEEA), fontSize = 14.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onPickFolder) { Text("Add folder") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(onClick = onPickFolder, modifier = Modifier.weight(1f)) {
+                        Text("Add folder", maxLines = 1)
+                    }
                     OutlinedButton(
                         onClick = { controller.refresh(scope) },
                         enabled = controller.store.folderUri != null && !controller.busy,
-                    ) { Text("Rescan") }
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Rescan", maxLines = 1) }
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { controller.refresh(scope, forceRescrape = true) },
                     enabled = controller.store.folderUri != null && !controller.busy,
-                ) { Text("Re-scrape all metadata") }
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Re-scrape all metadata", maxLines = 1) }
                 Text(
                     "Re-scrape keeps your manual fixes and watched progress.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
@@ -681,7 +688,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.3-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.4-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
