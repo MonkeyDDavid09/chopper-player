@@ -2,6 +2,13 @@ package com.chopper.player.data
 
 enum class MediaType { MOVIE, SHOW, ANIME, UNKNOWN }
 
+/** One cast or crew member. [imageUrl] is a face photo when a source provides one. */
+data class Credit(
+    val name: String,
+    val role: String? = null,
+    val imageUrl: String? = null,
+)
+
 data class ParsedName(
     val title: String,
     val year: Int? = null,
@@ -27,8 +34,8 @@ data class MediaItem(
     var backdropUrl: String? = null,
     var overview: String? = null,
     var genres: List<String> = emptyList(),
-    var cast: List<String> = emptyList(),
-    var crew: List<String> = emptyList(),
+    var cast: List<Credit> = emptyList(),
+    var crew: List<Credit> = emptyList(),
     var rating: Double? = null,
     var runtimeMin: Int? = null,
     var matchSource: String? = null,   // TMDB / TVMaze / AniList / iTunes / Manual
@@ -76,6 +83,8 @@ data class MediaGroup(
     val year: Int? get() = first.displayYear
     val rating: Double? get() = first.rating
     val isShow: Boolean get() = type == MediaType.SHOW || type == MediaType.ANIME
+    /** True when at least one file in the group has metadata. Unmatched groups go to Others. */
+    val isMatched: Boolean get() = items.any { it.isMatched }
     val episodeCount: Int get() = items.size
     val watchedCount: Int get() = items.count { it.watched }
     val latestAdded: Long get() = items.maxOf { it.addedMs }
@@ -98,8 +107,8 @@ data class MatchCandidate(
     val backdropUrl: String? = null,
     val overview: String? = null,
     val genres: List<String> = emptyList(),
-    val cast: List<String> = emptyList(),
-    val crew: List<String> = emptyList(),
+    val cast: List<Credit> = emptyList(),
+    val crew: List<Credit> = emptyList(),
     val rating: Double? = null,
     val runtimeMin: Int? = null,
 )

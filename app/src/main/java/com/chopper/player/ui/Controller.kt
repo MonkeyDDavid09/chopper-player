@@ -153,7 +153,7 @@ class LibraryController(context: Context) {
                 items = merged.toList()
                 bump()
                 status = "Library ready: ${merged.size} videos, $matched matched, " +
-                    "${merged.size - matched} need fixing."
+                    "${merged.size - matched} in Others."
             } catch (e: Exception) {
                 status = "Scan failed: ${e.message ?: "unknown error"}. " +
                     "Re-pick the folder if permission expired."
