@@ -1,5 +1,6 @@
 package com.chopper.player.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,6 +61,29 @@ fun DetailScreen(
     val toggleAllWatched: () -> Unit = {
         group.items.forEach { it.watched = !allWatched }
         controller.save(); controller.bump()
+    }
+
+    // Tapping an episode opens its own details page first; Play from there starts the video.
+    var episodeDetailId by remember(group.key) { mutableStateOf<String?>(null) }
+    val episodeDetail = episodeDetailId?.let { id -> group.items.firstOrNull { it.id == id } }
+    if (episodeDetail != null) {
+        BackHandler { episodeDetailId = null }
+        EpisodeDetailScreen(
+            group = group,
+            episode = episodeDetail,
+            controller = controller,
+            onBack = { episodeDetailId = null },
+            onPlay = { onPlay(episodeDetail) },
+            onFix = { fixItem = episodeDetail },
+        )
+        fixItem?.let { item ->
+            FixMatchDialog(
+                controller = controller,
+                item = item,
+                onDismiss = { fixItem = null },
+            )
+        }
+        return
     }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -272,7 +296,7 @@ fun DetailScreen(
                         items(seasonEpisodes, key = { it.id }) { episode ->
                             EpisodeCard(
                                 group = group, item = episode,
-                                onClick = { onPlay(episode) },
+                                onClick = { episodeDetailId = episode.id },
                             )
                         }
                     }
@@ -282,7 +306,7 @@ fun DetailScreen(
                 items(group.sortedEpisodes, key = { it.id }) { episode ->
                     EpisodeRow(
                         group = group, item = episode,
-                        onPlay = { onPlay(episode) },
+                        onClick = { episodeDetailId = episode.id },
                         onFix = { fixItem = episode },
                         onToggleWatched = { controller.toggleWatched(episode) },
                     )
@@ -299,7 +323,7 @@ fun DetailScreen(
             items(group.sortedEpisodes, key = { it.id }) { episode ->
                 EpisodeRow(
                     group = group, item = episode,
-                    onPlay = { onPlay(episode) },
+                    onClick = { episodeDetailId = episode.id },
                     onFix = { fixItem = episode },
                     onToggleWatched = { controller.toggleWatched(episode) },
                 )
@@ -516,13 +540,13 @@ private fun EpisodeCard(
 private fun EpisodeRow(
     group: MediaGroup,
     item: MediaItem,
-    onPlay: () -> Unit,
+    onClick: () -> Unit,
     onFix: () -> Unit,
     onToggleWatched: () -> Unit,
 ) {
     GlassSurface(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()
-            .clickable { onPlay() },
+            .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(
@@ -592,6 +616,190 @@ private fun EpisodeRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EpisodeDetailScreen(
+    group: MediaGroup,
+    episode: MediaItem,
+    controller: LibraryController,
+    onBack: () -> Unit,
+    onPlay: () -> Unit,
+    onFix: () -> Unit,
+) {
+    val first = group.first
+    LaunchedEffect(controller.version) { }
+    val resumable = episode.progressMs > 5_000 && !episode.watched
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item {
+            Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                PosterImage(
+                    url = episode.stillUrl ?: group.backdropUrl ?: group.posterUrl,
+                    title = episode.episodeTitle ?: group.title,
+                    modifier = Modifier.fillMaxSize(), maxWidth = 1200,
+                )
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color(0x33000000), Color(0x55000000), Color(0xF20B0E14)),
+                            startY = 0f, endY = 800f,
+                        )
+                    )
+                )
+                Row(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassIconButton(
+                        onClick = onBack,
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                    )
+                    Spacer(Modifier.weight(1f))
+                    GlassIconButton(
+                        onClick = onFix,
+                        icon = Icons.Default.Build,
+                        contentDescription = "Fix match",
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    GlassIconButton(
+                        onClick = { controller.toggleWatched(episode) },
+                        icon = if (episode.watched) Icons.Default.CheckCircle
+                        else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = "Toggle watched",
+                    )
+                }
+                Column(
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        group.title, color = Color(0xFFD6DEEA), fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val heading = listOfNotNull(episodeTag(episode), episode.episodeTitle)
+                        .joinToString(" · ").ifBlank { episode.displayTitle }
+                    Text(
+                        heading, color = Color.White, fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f).height(58.dp)
+                        .clip(RoundedCornerShape(29.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xF5FFFFFF), Color(0xCCFFFFFF))))
+                        .clickable { onPlay() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.PlayArrow, contentDescription = null,
+                            tint = Color(0xFF0B0E14), modifier = Modifier.size(26.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                if (resumable) "Resume" else "Play",
+                                color = Color(0xFF0B0E14), fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (resumable) {
+                                Text(
+                                    "Last: ${formatDuration(episode.progressMs)}",
+                                    color = Color(0xFF3A4658), fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (resumable && episode.progressFraction > 0f) {
+            item {
+                LinearProgressIndicator(
+                    progress = { episode.progressFraction },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(4.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color(0x33FFFFFF),
+                )
+            }
+        }
+
+        item {
+            GlassSurface(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val epLabel = listOfNotNull(episodeTag(episode), episode.episodeTitle)
+                        .joinToString(" · ").ifBlank { "Video" }
+                    EpisodeInfoRow(
+                        "Show",
+                        listOfNotNull(
+                            group.title,
+                            group.year?.toString(),
+                            group.rating?.let { "★ %.1f".format(it) },
+                        ).joinToString(" · "),
+                    )
+                    EpisodeInfoRow("Episode", epLabel)
+                    (if (episode.durationMs > 0) formatDuration(episode.durationMs)
+                    else episode.runtimeMin?.let { "${it}m" })?.let { EpisodeInfoRow("Length", it) }
+                    episode.parsed.quality?.let { EpisodeInfoRow("Quality", it) }
+                    formatSize(episode.sizeBytes).takeIf { it.isNotBlank() }
+                        ?.let { EpisodeInfoRow("Size", it) }
+                    EpisodeInfoRow("Watched", if (episode.watched) "Yes" else "No")
+                    episode.matchSource?.let { EpisodeInfoRow("Source", it) }
+                    EpisodeInfoRow("File", episode.fileName)
+                }
+            }
+        }
+
+        val story = episode.overview?.takeIf { it.isNotBlank() }
+            ?: first.overview?.takeIf { it.isNotBlank() }
+        if (story != null) {
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(
+                        if (episode.overview.isNullOrBlank()) "About ${group.title}" else "Story",
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(story, color = Color(0xFFB9C4D4), fontSize = 13.sp)
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(28.dp)) }
+    }
+}
+
+@Composable
+private fun EpisodeInfoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            label, color = Color(0xFF8FA1BC), fontSize = 13.sp,
+            modifier = Modifier.width(78.dp),
+        )
+        Text(
+            value, color = Color(0xFFE6ECF5), fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
