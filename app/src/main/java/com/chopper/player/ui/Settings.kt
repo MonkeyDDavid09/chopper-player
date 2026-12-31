@@ -662,7 +662,7 @@ fun SettingsScreen(
                             showUpdateDialog = true
                             controller.checkForUpdate(silent = false)
                         },
-                        enabled = !controller.updateChecking && !controller.updateDownloading,
+                        enabled = !controller.updateChecking,
                     ) {
                         Text(if (controller.updateChecking) "Checking…" else "Check for updates")
                     }
@@ -672,7 +672,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Updates download and install inside the app. " +
+                    "Updates open in your browser, where you download and install the APK. " +
                         "The app also checks quietly when it opens.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
@@ -689,7 +689,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.7-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.8-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
