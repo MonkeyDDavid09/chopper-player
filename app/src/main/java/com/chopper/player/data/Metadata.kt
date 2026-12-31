@@ -278,69 +278,119 @@ class MetadataClient(private val store: Store) {
         }.getOrDefault(emptyList())
     }
 
-    /** Cast and crew names for a matched title. Returns (cast, crew). */
-    fun fetchCast(source: String, id: String, type: MediaType): Pair<List<String>, List<String>> =
+    /** Cast and crew with faces when the source provides photos. Returns (cast, crew). */
+    fun fetchCast(source: String, id: String, type: MediaType): Pair<List<Credit>, List<Credit>> =
         runCatching {
             when (source) {
-                "TVMaze" -> fetchTvMazeCast(id) to emptyList()
+                "TVMaze" -> fetchTvMazeCredits(id)
                 "TMDB" -> fetchTmdbCredits(id, type == MediaType.MOVIE)
                 "AniList" -> fetchAniListCast(id) to emptyList()
-                else -> emptyList<String>() to emptyList()
+                else -> emptyList<Credit>() to emptyList()
             }
-        }.getOrDefault(emptyList<String>() to emptyList())
+        }.getOrDefault(emptyList<Credit>() to emptyList())
 
-    private fun fetchTvMazeCast(id: String): List<String> {
+    /**
+     * Poster/backdrop fallback from TMDB for titles matched on another source
+     * (TVMaze has no wide backdrops). Needs the user's TMDB token.
+     * Returns (poster, backdrop).
+     */
+    fun fetchArtwork(source: String, title: String, year: Int?, type: MediaType): Pair<String?, String?> {
+        val key = tmdbKey()
+        if (key.isBlank() || source == "TMDB") return null to null
+        val movie = type == MediaType.MOVIE
+        val results = searchTmdb(title, year, key, movie).ifEmpty { searchTmdb(title, null, key, movie) }
+        val hit = results.firstOrNull { it.backdropUrl != null } ?: results.firstOrNull() ?: return null to null
+        return hit.posterUrl to hit.backdropUrl
+    }
+
+    private fun tvMazePersonImage(person: JSONObject): String? {
+        val img = person.optJSONObject("image") ?: return null
+        return img.optString("medium").ifBlank { null } ?: img.optString("original").ifBlank { null }
+    }
+
+    private fun fetchTvMazeCredits(id: String): Pair<List<Credit>, List<Credit>> =
+        fetchTvMazeCast(id) to fetchTvMazeCrew(id)
+
+    private fun fetchTvMazeCast(id: String): List<Credit> {
         val body = Http.get("https://api.tvmaze.com/shows/$id/cast") ?: return emptyList()
         return runCatching {
             val arr = JSONArray(body)
             (0 until minOf(arr.length(), 12)).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
-                val person = o.optJSONObject("person")?.optString("name")?.ifBlank { null }
-                    ?: return@mapNotNull null
-                val character = o.optJSONObject("character")?.optString("name")?.ifBlank { null }
-                if (character != null) "$person as $character" else person
+                val person = o.optJSONObject("person") ?: return@mapNotNull null
+                val name = person.optString("name").ifBlank { return@mapNotNull null }
+                val role = o.optJSONObject("character")?.optString("name")?.ifBlank { null }
+                Credit(name = name, role = role, imageUrl = tvMazePersonImage(person))
             }
         }.getOrDefault(emptyList())
     }
 
-    private fun fetchTmdbCredits(id: String, movie: Boolean): Pair<List<String>, List<String>> {
+    private fun fetchTvMazeCrew(id: String): List<Credit> {
+        val body = Http.get("https://api.tvmaze.com/shows/$id/crew") ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(body)
+            val wanted = listOf("Creator", "Director", "Writer", "Executive Producer")
+            val out = mutableListOf<Credit>()
+            for (job in wanted) {
+                var added = 0
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("type") != job) continue
+                    val person = o.optJSONObject("person") ?: continue
+                    val name = person.optString("name").ifBlank { continue }
+                    if (out.any { it.name == name && it.role == job }) continue
+                    out.add(Credit(name = name, role = job, imageUrl = tvMazePersonImage(person)))
+                    added++
+                    if (added >= 2) break
+                }
+                if (out.size >= 6) break
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    private fun fetchTmdbCredits(id: String, movie: Boolean): Pair<List<Credit>, List<Credit>> {
         val key = tmdbKey()
-        if (key.isBlank()) return emptyList<String>() to emptyList()
+        if (key.isBlank()) return emptyList<Credit>() to emptyList()
         val kind = if (movie) "movie" else "tv"
         val body = Http.get(
             "https://api.themoviedb.org/3/$kind/$id/credits",
             mapOf("Authorization" to "Bearer $key"),
-        ) ?: return emptyList<String>() to emptyList()
+        ) ?: return emptyList<Credit>() to emptyList()
         return runCatching {
             val o = JSONObject(body)
             val castArr = o.optJSONArray("cast") ?: JSONArray()
             val cast = (0 until minOf(castArr.length(), 12)).mapNotNull { i ->
                 val c = castArr.getJSONObject(i)
                 val name = c.optString("name").ifBlank { return@mapNotNull null }
-                val character = c.optString("character").ifBlank { null }
-                if (character != null) "$name as $character" else name
+                val role = c.optString("character").ifBlank { null }
+                val face = c.optString("profile_path").ifBlank { null }
+                    ?.let { "https://image.tmdb.org/t/p/w185$it" }
+                Credit(name = name, role = role, imageUrl = face)
             }
             val crewArr = o.optJSONArray("crew") ?: JSONArray()
             val wanted = listOf("Director", "Writer", "Screenplay", "Creator")
-            val crew = mutableListOf<String>()
+            val crew = mutableListOf<Credit>()
             for (job in wanted) {
                 for (i in 0 until crewArr.length()) {
                     val c = crewArr.getJSONObject(i)
                     if (c.optString("job") != job) continue
                     val name = c.optString("name").ifBlank { continue }
-                    val entry = "$job: $name"
-                    if (crew.none { it.endsWith(": $name") }) crew.add(entry)
+                    if (crew.any { it.name == name }) continue
+                    val face = c.optString("profile_path").ifBlank { null }
+                        ?.let { "https://image.tmdb.org/t/p/w185$it" }
+                    crew.add(Credit(name = name, role = job, imageUrl = face))
                     if (crew.size >= 4) break
                 }
                 if (crew.size >= 4) break
             }
             cast to crew
-        }.getOrDefault(emptyList<String>() to emptyList())
+        }.getOrDefault(emptyList<Credit>() to emptyList())
     }
 
-    private fun fetchAniListCast(id: String): List<String> {
+    private fun fetchAniListCast(id: String): List<Credit> {
         val mediaId = id.toIntOrNull() ?: return emptyList()
-        val gql = """query (${'$'}id:Int){ Media(id:${'$'}id){ characters(sort:ROLE_RELEVANCE,perPage:12){ edges{ node{ name{ full } } } } } }"""
+        val gql = """query (${'$'}id:Int){ Media(id:${'$'}id){ characters(sort:ROLE_RELEVANCE,perPage:12){ edges{ node{ name{ full } image{ large } } voiceActors(language:JAPANESE){ name{ full } image{ large } } } } } }"""
         val payload = JSONObject().put("query", gql)
             .put("variables", JSONObject().put("id", mediaId)).toString()
         val body = Http.postJson("https://graphql.anilist.co", payload) ?: return emptyList()
@@ -348,9 +398,15 @@ class MetadataClient(private val store: Store) {
             val edges = JSONObject(body).optJSONObject("data")?.optJSONObject("Media")
                 ?.optJSONObject("characters")?.optJSONArray("edges") ?: return@runCatching emptyList()
             (0 until minOf(edges.length(), 12)).mapNotNull { i ->
-                val name = edges.getJSONObject(i).optJSONObject("node")
-                    ?.optJSONObject("name")?.optString("full")?.ifBlank { null }
-                name?.let { "$it (voice)" }
+                val edge = edges.getJSONObject(i)
+                val node = edge.optJSONObject("node") ?: return@mapNotNull null
+                val characterName = node.optJSONObject("name")?.optString("full")?.ifBlank { null }
+                val va = edge.optJSONArray("voiceActors")?.optJSONObject(0)
+                val vaName = va?.optJSONObject("name")?.optString("full")?.ifBlank { null }
+                val vaImage = va?.optJSONObject("image")?.optString("large")?.ifBlank { null }
+                val charImage = node.optJSONObject("image")?.optString("large")?.ifBlank { null }
+                val name = vaName ?: characterName ?: return@mapNotNull null
+                Credit(name = name, role = characterName, imageUrl = vaImage ?: charImage)
             }
         }.getOrDefault(emptyList())
     }
