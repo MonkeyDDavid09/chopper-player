@@ -253,6 +253,7 @@ class Store(context: Context) {
         c.posterUrl?.let { put("poster", it) }; c.backdropUrl?.let { put("backdrop", it) }
         c.overview?.let { put("overview", it) }
         put("genres", JSONArray(c.genres))
+        put("cast", JSONArray(c.cast)); put("crew", JSONArray(c.crew))
         c.rating?.let { put("rating", it) }; c.runtimeMin?.let { put("runtime", it) }
     }
 
@@ -264,6 +265,8 @@ class Store(context: Context) {
         backdropUrl = o.optString("backdrop").ifBlank { null },
         overview = o.optString("overview").ifBlank { null },
         genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+        cast = o.optJSONArray("cast")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+        crew = o.optJSONArray("crew")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
         rating = if (o.has("rating")) o.getDouble("rating") else null,
         runtimeMin = if (o.has("runtime")) o.getInt("runtime") else null,
     )
@@ -280,6 +283,7 @@ class Store(context: Context) {
         m.matchedTitle?.let { put("matchedTitle", it) }; m.matchedYear?.let { put("matchedYear", it) }
         m.posterUrl?.let { put("poster", it) }; m.backdropUrl?.let { put("backdrop", it) }
         m.overview?.let { put("overview", it) }; put("genres", JSONArray(m.genres))
+        put("cast", JSONArray(m.cast)); put("crew", JSONArray(m.crew))
         m.rating?.let { put("rating", it) }; m.runtimeMin?.let { put("runtime", it) }
         m.matchSource?.let { put("matchSource", it) }; m.matchId?.let { put("matchId", it) }
         put("confidence", m.confidence); put("locked", m.locked)
@@ -308,6 +312,8 @@ class Store(context: Context) {
             matchedTitle = optStr("matchedTitle"), matchedYear = optInt("matchedYear"),
             posterUrl = optStr("poster"), backdropUrl = optStr("backdrop"), overview = optStr("overview"),
             genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            cast = o.optJSONArray("cast")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            crew = o.optJSONArray("crew")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             rating = if (o.has("rating")) o.getDouble("rating") else null,
             runtimeMin = optInt("runtime"), matchSource = optStr("matchSource"), matchId = optStr("matchId"),
             confidence = o.optDouble("confidence"), locked = o.optBoolean("locked"),
