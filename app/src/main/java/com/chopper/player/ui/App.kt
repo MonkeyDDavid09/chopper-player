@@ -34,6 +34,16 @@ import com.chopper.player.data.MediaItem
 import com.chopper.player.data.MediaType
 import kotlinx.coroutines.launch
 
+fun episodeTag(item: MediaItem): String? {
+    val s = item.season
+    val e = item.episode ?: item.parsed.absoluteEpisode
+    return when {
+        s != null && e != null -> "S$s E$e"
+        e != null -> "E$e"
+        else -> null
+    }
+}
+
 enum class Tab(val label: String) {
     HOME("Home"),
     FOLDERS("Folders"), SETTINGS("Settings")
@@ -396,10 +406,9 @@ fun HomeScreen(
             return@LazyColumn
         }
 
-        // Hero: continue watching or most recent, with backdrop.
+        // Hero: most recent matched title with a backdrop. Continue Watching has its own section.
         val hero = if (showHero) {
-            sectionGroups("continue").firstOrNull()
-                ?: sectionGroups("recent").firstOrNull { it.isMatched }
+            sectionGroups("recent").firstOrNull { it.isMatched }
         } else null
         if (hero != null) {
             item {
@@ -439,12 +448,9 @@ fun HomeScreen(
                             color = Color(0xFFD6DEEA), fontSize = 13.sp,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = {
-                            val target = hero.continueItem ?: hero.sortedEpisodes.first()
-                            onPlay(target)
-                        }) {
+                        Button(onClick = { onPlay(hero.sortedEpisodes.first()) }) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Text(if (hero.continueItem != null) "  Resume" else "  Play")
+                            Text("  Play")
                         }
                     }
                 }
@@ -479,6 +485,7 @@ fun HomeScreen(
                             PosterCard(
                                 group = group, width = 118.dp * posterScale,
                                 showRating = showRatings,
+                                continueEpisode = section.id == "continue",
                                 onClick = { onGroupClick(group) },
                             )
                         }
@@ -497,6 +504,7 @@ fun PosterCard(
     width: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
     showRating: Boolean = true,
+    continueEpisode: Boolean = false,
     onClick: () -> Unit,
 ) {
     Column(modifier = modifier.width(width).clickable { onClick() }) {
@@ -532,6 +540,19 @@ fun PosterCard(
             group.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+        if (continueEpisode) {
+            val epLine = group.continueItem?.let { ci ->
+                listOfNotNull(episodeTag(ci), ci.episodeTitle).joinToString(" · ")
+                    .ifBlank { null }
+            }
+            if (epLine != null) {
+                Text(
+                    epLine, color = Color(0xFFD6DEEA), fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Text(
             listOfNotNull(
                 group.year?.toString(),
