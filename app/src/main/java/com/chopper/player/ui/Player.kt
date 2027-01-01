@@ -335,7 +335,8 @@ fun PlayerScreen(
                     if (pos >= start && pos < end) {
                         if (!introSkipped && end - pos > 1500) {
                             introSkipped = true
-                            seekTo(end)
+                            instance.command(arrayOf("seek", (end / 1000.0).toString(), "absolute"))
+                            positionMs = end
                             showIndicator("Skipped intro")
                         }
                     } else if (pos < start - 3000) {
@@ -349,7 +350,8 @@ fun PlayerScreen(
                     if (pos >= start && pos < end) {
                         if (!outroSkipped && end - pos > 1500) {
                             outroSkipped = true
-                            seekTo(end)
+                            instance.command(arrayOf("seek", (end / 1000.0).toString(), "absolute"))
+                            positionMs = end
                             showIndicator("Skipped outro")
                         }
                     }
