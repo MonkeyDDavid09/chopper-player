@@ -309,6 +309,8 @@ fun SettingsScreen(
     var autoplayNext by remember { mutableStateOf(controller.store.autoplayNext) }
     var keepScreenOn by remember { mutableStateOf(controller.store.keepScreenOn) }
     var doubleTapPlayPause by remember { mutableStateOf(controller.store.doubleTapPlayPause) }
+    var autoSkipIntro by remember { mutableStateOf(controller.store.autoSkipIntro) }
+    var autoSkipOutro by remember { mutableStateOf(controller.store.autoSkipOutro) }
     var showHero by remember { mutableStateOf(controller.store.showHero) }
     var showRatings by remember { mutableStateOf(controller.store.showRatings) }
     var navLabels by remember { mutableStateOf(controller.store.navLabels) }
@@ -551,6 +553,22 @@ fun SettingsScreen(
                     controller.store.doubleTapPlayPause = checked
                 }
                 ToggleRow(
+                    title = "Auto skip intro",
+                    subtitle = "Jump past the intro when it starts. Times come from TheIntroDB (theintrodb.org).",
+                    checked = autoSkipIntro,
+                ) { checked ->
+                    autoSkipIntro = checked
+                    controller.store.autoSkipIntro = checked
+                }
+                ToggleRow(
+                    title = "Auto skip outro",
+                    subtitle = "Jump past the end credits to the next episode or the end.",
+                    checked = autoSkipOutro,
+                ) { checked ->
+                    autoSkipOutro = checked
+                    controller.store.autoSkipOutro = checked
+                }
+                ToggleRow(
                     title = "Autoplay next episode",
                     subtitle = "Start the next episode when one finishes",
                     checked = autoplayNext,
@@ -689,7 +707,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onLicenses) { Text("Licenses & credits") }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Chopper Player v0.2.8-alpha · Local files only · mpv engine\n" +
+                    "Chopper Player v0.2.9-alpha · Local files only · mpv engine\n" +
                         "Alpha build — report anything that breaks on your device.",
                     color = Color(0xFF8FA1BC), fontSize = 12.sp,
                 )
@@ -754,6 +772,8 @@ fun LicensesScreen(onBack: () -> Unit) {
                 • TMDB — only if you add your own API token. This product uses the
                   TMDB API but is not endorsed or certified by TMDB.
                 • iTunes Search API — opportunistic artwork/description only.
+                • TheIntroDB — community intro/outro skip times, no key.
+                  https://theintrodb.org
 
                 Subtitles
                 • Gestdown (Addic7ed-sourced) for TV episodes.
