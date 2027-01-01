@@ -167,6 +167,41 @@ class Store(context: Context) {
     var doubleTapPlayPause: Boolean
         get() = bool("double_tap_play_pause", true)
         set(v) = putBool("double_tap_play_pause", v)
+    var autoSkipIntro: Boolean
+        get() = bool("auto_skip_intro", true)
+        set(v) = putBool("auto_skip_intro", v)
+    var autoSkipOutro: Boolean
+        get() = bool("auto_skip_outro", true)
+        set(v) = putBool("auto_skip_outro", v)
+
+    // Intro/outro times cache (per video file id)
+    fun skipCache(itemId: String): SkipSegments? {
+        val raw = prefs.getString("skip:$itemId", null) ?: return null
+        return runCatching {
+            val o = JSONObject(raw)
+            SkipSegments(
+                introStartMs = if (o.has("introStart")) o.getLong("introStart") else null,
+                introEndMs = if (o.has("introEnd")) o.getLong("introEnd") else null,
+                outroStartMs = if (o.has("outroStart")) o.getLong("outroStart") else null,
+                outroEndMs = if (o.has("outroEnd")) o.getLong("outroEnd") else null,
+            )
+        }.getOrNull()
+    }
+
+    fun saveSkipCache(itemId: String, seg: SkipSegments) {
+        val o = JSONObject()
+        seg.introStartMs?.let { o.put("introStart", it) }
+        seg.introEndMs?.let { o.put("introEnd", it) }
+        seg.outroStartMs?.let { o.put("outroStart", it) }
+        seg.outroEndMs?.let { o.put("outroEnd", it) }
+        prefs.edit().putString("skip:$itemId", o.toString()).apply()
+    }
+
+    fun tvdbForTvmaze(showId: String): String? =
+        prefs.getString("tvdb_for_tvmaze:$showId", null)?.ifBlank { null }
+    fun saveTvdbForTvmaze(showId: String, tvdb: String) {
+        prefs.edit().putString("tvdb_for_tvmaze:$showId", tvdb).apply()
+    }
 
     // Home / customisation settings
     var showHero: Boolean

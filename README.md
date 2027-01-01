@@ -3,7 +3,7 @@
 A native Android local video player with a poster-wall library — VidHub-style
 browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 
-> **Status: alpha (v0.2.8-alpha).** Real installable APK, native Kotlin +
+> **Status: alpha (v0.2.9-alpha).** Real installable APK, native Kotlin +
 > Jetpack Compose + libmpv. Not a PWA, not a WebView wrapper. Expect rough
 > edges; please report what breaks on your device.
 
@@ -49,8 +49,8 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
 - **Detailed settings:** Audio (preferred language, default volume, delay),
   Video (hardware decoding, default aspect ratio, deband), Subtitles (size,
   delay, visibility), Appearance (accent, poster size, nav labels), Player
-  (default speed, seek step, double-tap play/pause, autoplay next, keep
-  screen on).
+  (default speed, seek step, double-tap play/pause, auto skip intro, auto
+  skip outro, autoplay next, keep screen on).
 - **In-app updates:** when the app opens it checks GitHub Releases quietly in
   the background. When a new version exists, Home shows a small banner and
   Settings → Updates has *Check for updates*. The update button opens the
@@ -67,7 +67,10 @@ browsing, VLC/mpv-level playback. Works with files in **one folder or several**.
   holding while swiping right for 3× or 4× (release returns to the chosen
   speed), speed control with 11 steps from 0.25× to 4×, audio/subtitle track picker, audio delay, subtitle delay and size
   adjustment, aspect ratio, rotate video, loop file, screen lock, resume,
-  next-episode autoplay, picture-in-picture. Back gesture/button steps back
+  next-episode autoplay, picture-in-picture. A video is marked watched at 95%
+  progress. Intro and end credits are skipped automatically using community
+  times from [TheIntroDB](https://theintrodb.org) (no key needed; toggle in
+  Settings → Player). Back gesture/button steps back
   inside the app (player → detail → home → previous tab) before it closes the
   app. The screen sleeps normally unless you turn on *Keep screen on while
   playing* in Settings.
@@ -146,8 +149,9 @@ the bundled playback engine is GPL:
   Corresponding source: https://github.com/midasvo/libmpv-android/releases
 - Metadata: [TVMaze](https://www.tvmaze.com) (CC BY-SA),
   [AniList](https://anilist.co), [Kitsu](https://kitsu.io),
-  Wikipedia/Wikimedia (CC BY-SA). TMDB only with your own token; this product
-  uses the TMDB API but is not endorsed or certified by TMDB.
+  Wikipedia/Wikimedia (CC BY-SA), [TheIntroDB](https://theintrodb.org)
+  (intro/outro skip times). TMDB only with your own token; this product uses
+  the TMDB API but is not endorsed or certified by TMDB.
 - Subtitles: Gestdown (Addic7ed-sourced), OpenSubtitles (your own key).
 
 No VidHub code, assets, logo or branding are used; the layout is an original
